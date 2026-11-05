@@ -377,8 +377,7 @@ class Wizard {
             spans[currentIndex].classList.add('active');
         }
 
-        // Scroll al primer span y marcarlo como activo
-        spans[currentIndex].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // Marcar el primer span como activo sin forzar el scroll
         updateActiveSpan();
 
         // Crear el panel si no existe
