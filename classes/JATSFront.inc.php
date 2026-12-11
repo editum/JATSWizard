@@ -339,21 +339,24 @@ class JATSFront extends DOMDocument
 		$lpage = $this->createElement("lpage", $article->getEndingPage());
 		$articleMeta->appendChild($lpage);
 
+		$dateSubmitted = $submission->getDateSubmitted();
+		$dateAccepted = $this->getAcceptanceDate($submission);
+		$dateRevised = $this->getRevisionDate($submission, $dateAccepted);
+
 		$history = $this->createElement("history");
-		$articleMeta->appendChild($history);
-
-		$dateReceived = $this->createElement("date");
-		$dateReceived->setAttribute("date-type", "received");
-		$drf = new DateTime($submission->getDateSubmitted());
-		$dateReceived->setAttribute("iso-8601-date", $drf->format("Y-m-d"));
-		$history->appendChild($dateReceived);
-
-		$dayReceived = $this->createElement("day", $drf->format("d"));
-		$dateReceived->appendChild($dayReceived);
-		$monthReceived = $this->createElement("month", $drf->format("m"));
-		$dateReceived->appendChild($monthReceived);
-		$yearReceived = $this->createElement("year", $drf->format("Y"));
-		$dateReceived->appendChild($yearReceived);
+		$hasHistoryDates = false;
+		if ($this->appendHistoryDate($history, "received", $dateSubmitted)) {
+			$hasHistoryDates = true;
+		}
+		if ($this->appendHistoryDate($history, "rev-recd", $dateRevised)) {
+			$hasHistoryDates = true;
+		}
+		if ($this->appendHistoryDate($history, "accepted", $dateAccepted)) {
+			$hasHistoryDates = true;
+		}
+		if ($hasHistoryDates) {
+			$articleMeta->appendChild($history);
+		}
 
 		$permissions = $this->createElement("permissions");
 		$articleMeta->appendChild($permissions);
@@ -426,6 +429,229 @@ class JATSFront extends DOMDocument
 			$counts->appendChild($pageCount);
 		}
 
+	}
+
+	/**
+	 * Añade un nodo <date> dentro de <history> con formato JATS (iso-8601-date + day/month/year).
+	 *
+	 * @param DOMElement $history
+	 * @param string $dateType Tipo JATS (received, rev-recd, accepted)
+	 * @param string|null $dateValue Fecha en formato compatible con DateTime
+	 * @return bool True si se añadió el nodo
+	 */
+	private function appendHistoryDate(DOMElement $history, $dateType, $dateValue)
+	{
+		if (empty($dateValue)) {
+			return false;
+		}
+
+		try {
+			$dt = new DateTime($dateValue);
+		} catch (Exception $e) {
+			if (class_exists('JatsWizardPlugin')) {
+				JatsWizardPlugin::log('WARNING', 'Invalid history date value', [
+					'dateType' => $dateType,
+					'dateValue' => $dateValue,
+					'error' => $e->getMessage(),
+				]);
+			}
+			return false;
+		}
+
+		$dateElement = $this->createElement("date");
+		$dateElement->setAttribute("date-type", $dateType);
+		$dateElement->setAttribute("iso-8601-date", $dt->format("Y-m-d"));
+		$history->appendChild($dateElement);
+
+		$dateElement->appendChild($this->createElement("day", $dt->format("d")));
+		$dateElement->appendChild($this->createElement("month", $dt->format("m")));
+		$dateElement->appendChild($this->createElement("year", $dt->format("Y")));
+
+		return true;
+	}
+
+	/**
+	 * Recupera la fecha más reciente de aceptación editorial del envío desde EditDecisionDAO.
+	 * En OJS 3.3 EditDecisionDAO registra la constante numérica SUBMISSION_EDITOR_DECISION_ACCEPT
+	 * con el mismo timestamp que el Activity Log, pero sin depender del idioma de la interfaz.
+	 *
+	 * @param Submission $submission
+	 * @return string|null
+	 */
+	private function getAcceptanceDate(Submission $submission)
+	{
+		try {
+			import('classes.workflow.EditorDecisionActionsManager');
+			$editDecisionDao = DAORegistry::getDAO('EditDecisionDAO');
+			if (!$editDecisionDao || !defined('SUBMISSION_EDITOR_DECISION_ACCEPT')) {
+				return null;
+			}
+
+			$decisions = $editDecisionDao->getEditorDecisions($submission->getId());
+			if (empty($decisions) || !is_array($decisions)) {
+				return null;
+			}
+
+			$latestDate = null;
+			$latestTs = null;
+			foreach ($decisions as $decision) {
+				if (
+					!isset($decision['decision']) ||
+					(int) $decision['decision'] !== (int) SUBMISSION_EDITOR_DECISION_ACCEPT ||
+					empty($decision['dateDecided'])
+				) {
+					continue;
+				}
+				$ts = strtotime($decision['dateDecided']);
+				if ($ts === false) {
+					continue;
+				}
+				if ($latestTs === null || $ts > $latestTs) {
+					$latestTs = $ts;
+					$latestDate = $decision['dateDecided'];
+				}
+			}
+
+			return $latestDate;
+		} catch (Throwable $e) {
+			if (class_exists('JatsWizardPlugin')) {
+				JatsWizardPlugin::log('WARNING', 'Failed to retrieve acceptance date', [
+					'submissionId' => $submission->getId(),
+					'error' => $e->getMessage(),
+				]);
+			}
+			return null;
+		}
+	}
+
+	/**
+	 * Recupera la fecha más reciente de subida de versión revisada en fase de revisión
+	 * (antes o en la fecha de aceptación, si existe).
+	 * Consulta principalmente el Activity Log (SubmissionEventLogDAO) y usa SubmissionFileService
+	 * como respaldo si no hay entradas con fileStage en el log.
+	 *
+	 * @param Submission $submission
+	 * @param string|null $dateAccepted
+	 * @return string|null
+	 */
+	private function getRevisionDate(Submission $submission, $dateAccepted = null)
+	{
+		try {
+			import('classes.log.SubmissionEventLogEntry');
+			import('lib.pkp.classes.log.SubmissionFileEventLogEntry');
+			import('lib.pkp.classes.submission.SubmissionFile');
+
+			$acceptedTs = null;
+			if (!empty($dateAccepted)) {
+				$parsedAccepted = strtotime($dateAccepted);
+				if ($parsedAccepted !== false) {
+					$acceptedTs = $parsedAccepted;
+				}
+			}
+
+			$revisionFileStages = [];
+			if (defined('SUBMISSION_FILE_REVIEW_REVISION')) {
+				$revisionFileStages[] = (int) SUBMISSION_FILE_REVIEW_REVISION;
+			}
+			if (defined('SUBMISSION_FILE_INTERNAL_REVIEW_REVISION')) {
+				$revisionFileStages[] = (int) SUBMISSION_FILE_INTERNAL_REVIEW_REVISION;
+			}
+
+			$fileUploadEventTypes = [];
+			if (defined('SUBMISSION_LOG_FILE_REVISION_UPLOAD')) {
+				$fileUploadEventTypes[] = (int) SUBMISSION_LOG_FILE_REVISION_UPLOAD;
+			}
+			if (defined('SUBMISSION_LOG_FILE_UPLOAD')) {
+				$fileUploadEventTypes[] = (int) SUBMISSION_LOG_FILE_UPLOAD;
+			}
+
+			$latestDate = null;
+			$latestTs = null;
+
+			$submissionEventLogDao = DAORegistry::getDAO('SubmissionEventLogDAO');
+			if ($submissionEventLogDao) {
+				$eventLogEntries = $submissionEventLogDao->getBySubmissionId($submission->getId());
+				if ($eventLogEntries) {
+					while ($entry = $eventLogEntries->next()) {
+						$dateLogged = $entry->getDateLogged();
+						if (empty($dateLogged)) {
+							continue;
+						}
+						$ts = strtotime($dateLogged);
+						if ($ts === false) {
+							continue;
+						}
+						if ($acceptedTs !== null && $ts > $acceptedTs) {
+							continue;
+						}
+
+						$eventType = (int) $entry->getEventType();
+						$params = $entry->getParams();
+
+						$isReviewRevisionUpload =
+							in_array($eventType, $fileUploadEventTypes, true) &&
+							is_array($params) &&
+							isset($params['fileStage']) &&
+							in_array((int) $params['fileStage'], $revisionFileStages, true);
+
+						$isLegacyAuthorRevision =
+							defined('SUBMISSION_LOG_AUTHOR_REVISION') &&
+							$eventType === (int) SUBMISSION_LOG_AUTHOR_REVISION;
+
+						if ($isReviewRevisionUpload || $isLegacyAuthorRevision) {
+							if ($latestTs === null || $ts > $latestTs) {
+								$latestTs = $ts;
+								$latestDate = $dateLogged;
+							}
+						}
+					}
+				}
+			}
+
+			if ($latestDate !== null) {
+				return $latestDate;
+			}
+
+			// Fallback: ficheros actuales en fase de revisión por si el log histórico no guarda fileStage
+			if (!empty($revisionFileStages) && class_exists('Services')) {
+				$submissionFileService = Services::get('submissionFile');
+				if ($submissionFileService) {
+					$revisionFiles = $submissionFileService->getMany([
+						'submissionIds' => [$submission->getId()],
+						'fileStages' => $revisionFileStages,
+					]);
+					foreach ($revisionFiles as $file) {
+						$candidateDates = array_filter([
+							$file->getData('updatedAt'),
+							$file->getData('createdAt'),
+						]);
+						foreach ($candidateDates as $fileDate) {
+							$ts = strtotime($fileDate);
+							if ($ts === false) {
+								continue;
+							}
+							if ($acceptedTs !== null && $ts > $acceptedTs) {
+								continue;
+							}
+							if ($latestTs === null || $ts > $latestTs) {
+								$latestTs = $ts;
+								$latestDate = $fileDate;
+							}
+						}
+					}
+				}
+			}
+
+			return $latestDate;
+		} catch (Throwable $e) {
+			if (class_exists('JatsWizardPlugin')) {
+				JatsWizardPlugin::log('WARNING', 'Failed to retrieve revision date', [
+					'submissionId' => $submission->getId(),
+					'error' => $e->getMessage(),
+				]);
+			}
+			return null;
+		}
 	}
 
 	public function removeSections($sectionIds)
