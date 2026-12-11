@@ -341,6 +341,23 @@ class JATSFront extends DOMDocument
 			$pubDate->appendChild($year);
 		}
 		if (!empty($issue)) {
+			$issueYearValue = $issue->getYear();
+			if (empty($issueYearValue) && $issue->getDatePublished()) {
+				try {
+					$issueYearValue = (new DateTime($issue->getDatePublished()))->format('Y');
+				} catch (Exception $e) {
+					$issueYearValue = null;
+				}
+			}
+			if (!empty($issueYearValue)) {
+				$issuePubDate = $this->createElement('pub-date');
+				$issuePubDate->setAttribute('publication-format', 'electronic');
+				$issuePubDate->setAttribute('date-type', 'collection');
+				$articleMeta->appendChild($issuePubDate);
+				$issueYear = $this->createElement('year', (string) $issueYearValue);
+				$issuePubDate->appendChild($issueYear);
+			}
+
 			$volume = $this->createElement("volume", $issue->getVolume());
 			$articleMeta->appendChild($volume);
 
