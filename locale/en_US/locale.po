@@ -250,3 +250,9 @@ msgstr "A technical issue occurred during the document conversion."
 
 msgid "plugins.generic.jatsWizard.start.moreDetails"
 msgstr "More details"
+
+msgid "plugins.generic.jatsWizard.publication.elocationId"
+msgstr "Article number / e-location"
+
+msgid "plugins.generic.jatsWizard.publication.elocationId.description"
+msgstr "Electronic article identifier within the issue (e.g. e01, e02). When set, JATS XML will emit elocation-id and page-count instead of fpage/lpage."

@@ -116,6 +116,8 @@ class JatsWizardPlugin extends GenericPlugin
 				// Register callbacks.
 				HookRegistry::register('TemplateManager::fetch', array($this, 'templateFetchCallback'));
 				HookRegistry::register('LoadHandler', array($this, 'callbackLoadHandler'));
+				HookRegistry::register('Schema::get::publication', array($this, 'addToPublicationSchema'));
+				HookRegistry::register('Form::config::before', array($this, 'addElocationFieldToIssueEntryForm'));
 				$this->_registerTemplateResource();
 			}
 			return true;
@@ -145,6 +147,59 @@ class JatsWizardPlugin extends GenericPlugin
 			$args[2] = $this->getPluginPath() . '/' . 'WizardHandler.inc.php';
 			return false;
 		}
+		return false;
+	}
+
+	/**
+	 * Add the custom elocationId property to the OJS Publication schema.
+	 *
+	 * @param string $hookName
+	 * @param array $args
+	 * @return bool
+	 */
+	public function addToPublicationSchema($hookName, $args)
+	{
+		$schema =& $args[0];
+		$schema->properties->elocationId = (object) [
+			'type' => 'string',
+			'apiSummary' => true,
+			'validation' => ['nullable'],
+		];
+		return false;
+	}
+
+	/**
+	 * Add the "Article number / e-location" field to the Publication -> Issue form.
+	 *
+	 * @param string $hookName
+	 * @param \PKP\components\forms\FormComponent $form
+	 * @return bool
+	 */
+	public function addElocationFieldToIssueEntryForm($hookName, $form)
+	{
+		if (!defined('FORM_ISSUE_ENTRY') || $form->id !== FORM_ISSUE_ENTRY) {
+			return false;
+		}
+
+		$elocationValue = '';
+		if (!empty($form->action) && preg_match('#/publications/(\d+)#', (string) $form->action, $matches)) {
+			$publication = Services::get('publication')->get((int) $matches[1]);
+			if ($publication) {
+				$elocationValue = (string) $publication->getData('elocationId');
+			}
+		}
+
+		$position = defined('FIELD_POSITION_AFTER') ? [FIELD_POSITION_AFTER, 'pages'] : [];
+		$form->addField(
+			new \PKP\components\forms\FieldText('elocationId', [
+				'label' => __('plugins.generic.jatsWizard.publication.elocationId'),
+				'description' => __('plugins.generic.jatsWizard.publication.elocationId.description'),
+				'value' => $elocationValue,
+				'size' => 'small',
+			]),
+			$position
+		);
+
 		return false;
 	}
 

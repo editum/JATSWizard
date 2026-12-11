@@ -364,11 +364,17 @@ class JATSFront extends DOMDocument
 			$issueElement = $this->createElement("issue", $issue->getNumber());
 			$articleMeta->appendChild($issueElement);
 		}
-		$firstPage = ($article->getStartingPage() == $article->getEndingPage()) ? 1 : $article->getStartingPage();
-		$fpage = $this->createElement("fpage", $firstPage);
-		$articleMeta->appendChild($fpage);
-		$lpage = $this->createElement("lpage", $article->getEndingPage());
-		$articleMeta->appendChild($lpage);
+		$elocationId = trim((string) $article->getData('elocationId'));
+		if ($elocationId !== '') {
+			$elocation = $this->createElement("elocation-id", $this->cleanOjsText($elocationId));
+			$articleMeta->appendChild($elocation);
+		} else {
+			$firstPage = ($article->getStartingPage() == $article->getEndingPage()) ? 1 : $article->getStartingPage();
+			$fpage = $this->createElement("fpage", $firstPage);
+			$articleMeta->appendChild($fpage);
+			$lpage = $this->createElement("lpage", $article->getEndingPage());
+			$articleMeta->appendChild($lpage);
+		}
 
 		$dateSubmitted = $submission->getDateSubmitted();
 		$dateAccepted = $this->getAcceptanceDate($submission);
@@ -451,7 +457,17 @@ class JATSFront extends DOMDocument
 				$keywordGroup->appendChild($keywordElem);
 			}
 		}
-		$articlePageCount = intval($article->getEndingPage());
+		$startPageNum = intval($article->getStartingPage());
+		$endPageNum = intval($article->getEndingPage());
+		if ($endPageNum > 0) {
+			if ($startPageNum > 1 && $endPageNum > $startPageNum) {
+				$articlePageCount = ($endPageNum - $startPageNum) + 1;
+			} else {
+				$articlePageCount = $endPageNum;
+			}
+		} else {
+			$articlePageCount = $startPageNum;
+		}
 		if ($articlePageCount > 0) {
 			$counts = $this->createElement("counts");
 			$articleMeta->appendChild($counts);
