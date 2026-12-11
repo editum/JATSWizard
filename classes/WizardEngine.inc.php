@@ -293,6 +293,9 @@ class WizardEngine
             $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'] . '/src/marked_data.json',
             json_encode($marked, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
         );
+
+        // Regenerar front.xml y actualizar <front> en article.xml con los metadatos actuales de OJS
+        $this->refreshFront();
     }
 
     public function generateFromXml($return = false)
@@ -306,6 +309,30 @@ class WizardEngine
             return $jatsFront->saveXML();
         }
         file_put_contents($workdir . '/src/front.xml', $jatsFront->saveXML());
+    }
+
+    /**
+     * Regenera src/front.xml y actualiza el bloque <front> de article.xml (si existe)
+     * con los metadatos actuales de OJS, invalidando publicaciones previas (HTML/PDF).
+     */
+    public function refreshFront()
+    {
+        if (!$this->submission || !$this->request) {
+            return;
+        }
+
+        $workdir = $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'];
+        $this->generateFromXml();
+
+        $articleXmlPath = $workdir . '/article.xml';
+        if (file_exists($articleXmlPath)) {
+            $jats = new JATSFront($this->getMarkedData('specific-use'), $articleXmlPath);
+            if ($jats->article) {
+                $jats->setDocumentMeta($this->request, $this->submission);
+                $jats->save($articleXmlPath);
+                $this->clearPublications();
+            }
+        }
     }
 
     public function startWizard($citations = null)

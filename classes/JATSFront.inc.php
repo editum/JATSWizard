@@ -41,6 +41,16 @@ class JATSFront extends DOMDocument
 			$this->front = $this->getElementsByTagName('front')->item(0);
 			$this->body = $this->getElementsByTagName('body')->item(0);
 			$this->back = $this->getElementsByTagName('back')->item(0);
+
+			if ($this->specificUse === null && $this->article && $this->article->hasAttribute('specific-use')) {
+				$existingSpecificUse = $this->article->getAttribute('specific-use');
+				foreach (self::SPECIFIC_USES as $useKey => $attrs) {
+					if (isset($attrs['specific-use']) && $attrs['specific-use'] === $existingSpecificUse) {
+						$this->specificUse = $useKey;
+						break;
+					}
+				}
+			}
 		} else {
 			$this->setBasicStructure();
 		}
@@ -138,7 +148,11 @@ class JATSFront extends DOMDocument
 		$journal = $request->getJournal();
 		$site = $request->getSite();
 
-		// Delete all nodes if exist
+		// Ensure <front> node exists and delete all previous children
+		if (!$this->front && $this->article) {
+			$this->front = $this->createElement('front');
+			$this->article->insertBefore($this->front, $this->article->firstChild);
+		}
 		while ($this->front->hasChildNodes()) {
 			$this->front->removeChild($this->front->firstChild);
 		}

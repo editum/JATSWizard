@@ -478,19 +478,40 @@ class WizardHandler extends Handler
         }
         //Rename $basedir/article.xml to $submissionFileId.xml
         $articleXmlPath = $basedir . '/article.' . $extension;
-        // Load XML Document
-        $jatsXML = new DOMDocument();
-        $jatsXML->load($articleXmlPath);
-        $jatsXML->getElementsByTagName('article')->item(0)->setAttribute('article-type', 'research-article');
-        $submission = Services::get('submission')->get($submissionFile->getData('submissionId'));
-        $jatsXML->getElementsByTagName('article')->item(0)->setAttribute('xml:lang', substr($submission->getLocale(), 0, 2));
-        $jatsXML->save($articleXmlPath);
-
-        if (file_exists($articleXmlPath)) {
-            rename($articleXmlPath, $basedir . '/' . $submissionFileId . '.' . $extension);
-        } else {
+        if (!file_exists($articleXmlPath)) {
             throw new Exception("ERROR: no se encontró el fichero article." . $extension);
         }
+
+        $submission = Services::get('submission')->get($submissionFile->getData('submissionId'));
+        if ($extension === 'xml') {
+            $specificUse = null;
+            $markedDataPath = $basedir . '/src/marked_data.json';
+            if (file_exists($markedDataPath)) {
+                $markedData = json_decode(file_get_contents($markedDataPath), true);
+                if (is_array($markedData) && !empty($markedData['specific-use'])) {
+                    $specificUse = $markedData['specific-use'];
+                }
+            }
+
+            // Regenerar el <front> y atributos de <article> con los metadatos actuales de OJS
+            $jats = new JATSFront($specificUse, $articleXmlPath);
+            if ($jats->article) {
+                $jats->setDocumentMeta($request, $submission);
+                $jats->save($articleXmlPath);
+            }
+        } else {
+            // Load XML Document
+            $jatsXML = new DOMDocument();
+            $jatsXML->load($articleXmlPath);
+            $articleNode = $jatsXML->getElementsByTagName('article')->item(0);
+            if ($articleNode) {
+                $articleNode->setAttribute('article-type', 'research-article');
+                $articleNode->setAttribute('xml:lang', substr($submission->getLocale(), 0, 2));
+                $jatsXML->save($articleXmlPath);
+            }
+        }
+
+        rename($articleXmlPath, $basedir . '/' . $submissionFileId . '.' . $extension);
         return $this->_import_dir(sys_get_temp_dir() . '/' . $request->getUserVar('submissionFileId'), $request, $extension);
     }
 
