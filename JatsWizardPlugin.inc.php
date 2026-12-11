@@ -29,75 +29,75 @@ class JatsWizardPlugin extends GenericPlugin
 	{
 		return __('plugins.generic.jatsWizard.description');
 	}
-public function getActions($request, $verb)
-{
-	
-    $actions = parent::getActions($request, $verb);
+	public function getActions($request, $verb)
+	{
 
-    if (!$this->getEnabled()) {
-        return $actions;
-    }
+		$actions = parent::getActions($request, $verb);
 
-    $router = $request->getRouter();
+		if (!$this->getEnabled()) {
+			return $actions;
+		}
 
-    $actions[] = 				new LinkAction(
-					'settings',
-					new AjaxModal($router->url($request, null, null, 'manage', null, array('verb' => 'settings', 'plugin' => $this->getName(), 'category' => 'generic')), $this->getDisplayName()),
-					__('manager.plugins.settings'),
-					null
-	);
+		$router = $request->getRouter();
 
-    return $actions;
-}
-public function manage($args, $request)
-{
-    switch ($request->getUserVar('verb')) {
-        case 'settings':
-            return $this->settings($args, $request);
-        case 'saveSettings':
-			
-            return $this->saveSettings($args, $request);
-    }
-    return parent::manage($args, $request);
-}
-public function settings($args, $request)
-{
-    $templateMgr = TemplateManager::getManager($request);
+		$actions[] = new LinkAction(
+			'settings',
+			new AjaxModal($router->url($request, null, null, 'manage', null, array('verb' => 'settings', 'plugin' => $this->getName(), 'category' => 'generic')), $this->getDisplayName()),
+			__('manager.plugins.settings'),
+			null
+		);
 
-    $context = $request->getContext();
-
-	$pipelineUrl = $this->getSetting($context->getId(), 'pipelineUrl');
-	if ($pipelineUrl === null) {
-		$pipelineUrl = 'http://revistas.test.um.es/jats-pipeline';
+		return $actions;
 	}
-    $templateMgr->assign([
-        'pipelineUrl' => $pipelineUrl
-    ]);
+	public function manage($args, $request)
+	{
+		switch ($request->getUserVar('verb')) {
+			case 'settings':
+				return $this->settings($args, $request);
+			case 'saveSettings':
 
-	$templateMgr->assign('pluginName', $this->getName());
+				return $this->saveSettings($args, $request);
+		}
+		return parent::manage($args, $request);
+	}
+	public function settings($args, $request)
+	{
+		$templateMgr = TemplateManager::getManager($request);
 
-    return new JSONMessage(
-        true,
-        $templateMgr->fetch(
-            $this->getTemplateResource('settings.tpl')
-        )
-    );
-}
-public function saveSettings($args, $request)
-{
-    $context = $request->getContext();
+		$context = $request->getContext();
 
-    $pipelineUrl = $request->getUserVar('pipelineUrl');
+		$pipelineUrl = $this->getSetting($context->getId(), 'pipelineUrl');
+		if ($pipelineUrl === null) {
+			$pipelineUrl = 'http://fiber22.um.es:8000';
+		}
+		$templateMgr->assign([
+			'pipelineUrl' => $pipelineUrl
+		]);
 
-    $this->updateSetting(
-        $context->getId(),
-        'pipelineUrl',
-        $pipelineUrl,
-        'string'
-    );
+		$templateMgr->assign('pluginName', $this->getName());
 
-    return new JSONMessage(true);
-}
+		return new JSONMessage(
+			true,
+			$templateMgr->fetch(
+				$this->getTemplateResource('settings.tpl')
+			)
+		);
+	}
+	public function saveSettings($args, $request)
+	{
+		$context = $request->getContext();
+
+		$pipelineUrl = $request->getUserVar('pipelineUrl');
+
+		$this->updateSetting(
+			$context->getId(),
+			'pipelineUrl',
+			$pipelineUrl,
+			'string'
+		);
+
+		return new JSONMessage(true);
+	}
 
 	/**
 	 * Register the plugin
@@ -109,7 +109,7 @@ public function saveSettings($args, $request)
 	 */
 	function register($category, $path, $mainContextId = null)
 	{
-		
+
 		if (parent::register($category, $path, $mainContextId)) {
 			if ($this->getEnabled($mainContextId)) {
 				$this->addLocaleData();
@@ -160,13 +160,13 @@ public function saveSettings($args, $request)
 
 		$templateMgr = $params[0];
 		$resourceName = $params[1];
-		
+
 		if ($resourceName == 'controllers/grid/gridRow.tpl') {
 			/* @var $row GridRow */
 			$row = $templateMgr->getTemplateVars('row');
 			$data = $row->getData();
 			if (is_array($data) && (isset($data['submissionFile']))) {
-				
+
 				$submissionFile = $data['submissionFile'];
 				$fileExtension = strtolower($submissionFile->getData('mimetype'));
 				self::log('INFO', 'Checking file extension for wizard action', ['extension' => $fileExtension]);
@@ -235,7 +235,7 @@ public function saveSettings($args, $request)
 					);
 
 					$row->addAction($wizardAction);
-				} else 	if (strtolower($fileExtension) == 'text/xml') {
+				} else if (strtolower($fileExtension) == 'text/xml') {
 					$fileStage = SUBMISSION_FILE_PRODUCTION_READY;
 					import('lib.pkp.classes.linkAction.request.OpenWindowAction');
 					//$this->_editWithTextureAction($row, $dispatcher, $request, $submissionFile, $stageId);
@@ -244,7 +244,8 @@ public function saveSettings($args, $request)
 			}
 		}
 	}
-	private function _createGalleyAction($row, Dispatcher $dispatcher, PKPRequest $request, $submissionFile, int $stageId, int $fileStage): void {
+	private function _createGalleyAction($row, Dispatcher $dispatcher, PKPRequest $request, $submissionFile, int $stageId, int $fileStage): void
+	{
 
 		$actionArgs = array(
 			'submissionId' => $submissionFile->getData('submissionId'),
@@ -256,9 +257,12 @@ public function saveSettings($args, $request)
 			'createGalleyForm',
 			new AjaxModal(
 				$dispatcher->url(
-					$request, ROUTE_PAGE, null,
+					$request,
+					ROUTE_PAGE,
+					null,
 					'jatsWizard',
-					'createGalleyForm', null,
+					'createGalleyForm',
+					null,
 					$actionArgs
 				),
 				__('submission.layout.newGalley')
