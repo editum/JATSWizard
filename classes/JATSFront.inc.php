@@ -1,6 +1,11 @@
 <?php
 
-import('classes.file.PublicFileManager');
+if (function_exists('import')) {
+	import('classes.file.PublicFileManager');
+	import('plugins.generic.jatsWizard.classes.JatsAffiliations');
+} else {
+	require_once __DIR__ . '/JatsAffiliations.inc.php';
+}
 
 class JATSFront extends DOMDocument
 {
@@ -142,7 +147,7 @@ class JATSFront extends DOMDocument
 		return htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
 	}
 
-	public function setDocumentMeta(Request $request, Submission $submission)
+	public function setDocumentMeta(Request $request, Submission $submission, $fallbackAffiliations = null)
 	{
 		$this->ensureArticleAttributes($submission);
 		$journal = $request->getJournal();
@@ -269,59 +274,17 @@ class JATSFront extends DOMDocument
 		}
 
 		if (!empty($submission->getAuthors())) {
-			$contribGroup = $this->createElement("contrib-group");
-			$contribGroup->setAttribute("content-type", "author");
-			$articleMeta->appendChild($contribGroup);
-			$indexLabel = 1;
-			foreach ($submission->getAuthors() as $key => $author) {
-				/* @var $author Author */
-				$contrib = $this->createElement("contrib");
-				$contrib->setAttribute("contrib-type", "author");
-				if ($article->getData('primaryContactId') == $author->getId()) {
-					$contrib->setAttribute("corresp", "yes");
-				}
-				$contribGroup->appendChild($contrib);
-
-				if ($author->getOrcid()) {
-					$orcid = $this->createElement("contrib-id", htmlspecialchars($author->getOrcid()));
-					$orcid->setAttribute("contrib-id-type", "orcid");
-					$contrib->appendChild($orcid);
-				}
-
-				$name = $this->createElement("name");
-				$contrib->appendChild($name);
-
-				if ($author->getLocalizedFamilyName()) {
-					$surname = $this->createElement("surname", $this->cleanOjsText($author->getLocalizedFamilyName()));
-					$name->appendChild($surname);
-				}
-
-				$givenNames = $this->createElement("given-names", $this->cleanOjsText($author->getLocalizedGivenName()));
-				$name->appendChild($givenNames);
-
-				if ($author->getEmail()) {
-					$email = $this->createElement("email", htmlspecialchars($author->getEmail()));
-					$contrib->appendChild($email);
-				}
-
-				$xref = $this->createElement("xref");
-				$xref->setAttribute("ref-type", "aff");
-				$xref->setAttribute("rid", "aff-" . ($key + 1));
-				$contrib->appendChild($xref);
-
-				$aff = $this->createElement("aff");
-				$aff->setAttribute("id", "aff-" . ($key + 1));
-				$articleMeta->appendChild($aff);
-
-				$label = $this->createElement("label", (string) $indexLabel++);
-				$aff->appendChild($label);
-				$institution = $this->createElement("institution", $this->cleanOjsText($author->getLocalizedAffiliation()));
-				$institution->setAttribute('content-type', 'original');
-				$aff->appendChild($institution);
-				$country = $this->createElement("country", $this->cleanOjsText($author->getCountryLocalized()));
-				$country->setAttribute('country', $author->getData('country'));
-				$aff->appendChild($country);
+			$savedAffiliations = JatsAffiliations::parse($article ? $article->getData('jatsAffiliations') : null);
+			if ($savedAffiliations === null && !empty($fallbackAffiliations)) {
+				$savedAffiliations = JatsAffiliations::parse($fallbackAffiliations);
 			}
+			$this->appendContributorsAndAffiliations(
+				$articleMeta,
+				$submission->getAuthors(),
+				$article ? $article->getData('primaryContactId') : null,
+				$savedAffiliations,
+				$submission->getLocale()
+			);
 		}
 
 		if ($submission->getDatePublished()) {
@@ -476,6 +439,242 @@ class JATSFront extends DOMDocument
 			$counts->appendChild($pageCount);
 		}
 
+	}
+
+	/**
+	 * Construye y añade <contrib-group>, los nodos <aff> deduplicados (con granularidad SciELO SPS 1.9)
+	 * y <author-notes>/<corresp> al elemento <article-meta>.
+	 *
+	 * @param DOMElement $articleMeta
+	 * @param array $authors Lista de objetos Author de OJS o arrays equivalentes
+	 * @param int|string|null $primaryContactId
+	 * @param array|null $savedAffiliations Estructura normalizada jatsAffiliations (o null para autodetectar)
+	 * @param string $locale Idioma principal del envío
+	 */
+	public function appendContributorsAndAffiliations(
+		DOMElement $articleMeta,
+		array $authors,
+		$primaryContactId = null,
+		$savedAffiliations = null,
+		$locale = 'en'
+	) {
+		if (empty($authors)) {
+			return;
+		}
+
+		$affData = JatsAffiliations::resolveForAuthors($savedAffiliations, $authors, $primaryContactId);
+		$catalog = isset($affData['affiliations']) && is_array($affData['affiliations']) ? $affData['affiliations'] : [];
+		$authorMap = isset($affData['authorMap']) && is_array($affData['authorMap']) ? $affData['authorMap'] : [];
+		$correspIds = isset($affData['correspondingAuthorIds']) && is_array($affData['correspondingAuthorIds'])
+			? array_map('strval', $affData['correspondingAuthorIds'])
+			: [];
+		$correspNotes = isset($affData['correspNotes']) && is_array($affData['correspNotes'])
+			? $affData['correspNotes']
+			: [];
+
+		// Determinar qué filiaciones del catálogo están referenciadas por al menos un autor
+		// para evitar nodos <aff> huérfanos y garantizar numeración secuencial 1..N en el XML.
+		$referencedIds = [];
+		foreach ($authors as $idx => $author) {
+			$info = JatsAffiliations::extractAuthorInfo($author, $idx);
+			$aid = $info['id'];
+			if (!empty($authorMap[$aid]) && is_array($authorMap[$aid])) {
+				foreach ($authorMap[$aid] as $rid) {
+					$referencedIds[(string) $rid] = true;
+				}
+			}
+		}
+
+		$activeAffs = [];
+		$idToOutput = []; // catalogId => ['id' => 'aff-N', 'label' => 'N', 'aff' => array]
+		$outIndex = 1;
+		$hasAnyReference = !empty($referencedIds);
+
+		foreach ($catalog as $affItem) {
+			$origId = (string) ($affItem['id'] ?? '');
+			if ($origId === '') {
+				continue;
+			}
+			if ($hasAnyReference && !isset($referencedIds[$origId])) {
+				continue;
+			}
+			$outId = 'aff-' . $outIndex;
+			$outLabel = (string) $outIndex;
+			$outIndex++;
+			$entry = [
+				'id' => $outId,
+				'label' => $outLabel,
+				'aff' => $affItem,
+			];
+			$activeAffs[] = $entry;
+			$idToOutput[$origId] = $entry;
+		}
+
+		$contribGroup = $this->createElement('contrib-group');
+		$contribGroup->setAttribute('content-type', 'author');
+		$articleMeta->appendChild($contribGroup);
+
+		$correspEntries = [];
+
+		foreach ($authors as $idx => $author) {
+			$info = JatsAffiliations::extractAuthorInfo($author, $idx);
+			$aid = $info['id'];
+
+			$contrib = $this->createElement('contrib');
+			$contrib->setAttribute('contrib-type', 'author');
+
+			$isCorresp = in_array($aid, $correspIds, true);
+			$correspId = null;
+			if ($isCorresp) {
+				$contrib->setAttribute('corresp', 'yes');
+				$correspId = 'c' . (count($correspEntries) + 1);
+				$correspEntries[] = [
+					'id' => $correspId,
+					'info' => $info,
+					'note' => isset($correspNotes[$aid]) ? trim((string) $correspNotes[$aid]) : '',
+				];
+			}
+
+			$contribGroup->appendChild($contrib);
+
+			if ($info['orcid'] !== '') {
+				$orcid = $this->createElement('contrib-id', $this->cleanOjsText($info['orcid']));
+				$orcid->setAttribute('contrib-id-type', 'orcid');
+				$contrib->appendChild($orcid);
+			}
+
+			$name = $this->createElement('name');
+			$contrib->appendChild($name);
+
+			if ($info['familyName'] !== '') {
+				$surname = $this->createElement('surname', $this->cleanOjsText($info['familyName']));
+				$name->appendChild($surname);
+			}
+
+			$givenNames = $this->createElement('given-names', $this->cleanOjsText($info['givenName']));
+			$name->appendChild($givenNames);
+
+			if ($info['email'] !== '') {
+				$email = $this->createElement('email', $this->cleanOjsText($info['email']));
+				$contrib->appendChild($email);
+			}
+
+			$assignedIds = isset($authorMap[$aid]) && is_array($authorMap[$aid]) ? $authorMap[$aid] : [];
+			foreach ($assignedIds as $assignedId) {
+				$key = (string) $assignedId;
+				if (!isset($idToOutput[$key])) {
+					continue;
+				}
+				$xref = $this->createElement('xref', $idToOutput[$key]['label']);
+				$xref->setAttribute('ref-type', 'aff');
+				$xref->setAttribute('rid', $idToOutput[$key]['id']);
+				$contrib->appendChild($xref);
+			}
+
+			if ($isCorresp && $correspId !== null) {
+				$correspXref = $this->createElement('xref', '*');
+				$correspXref->setAttribute('ref-type', 'corresp');
+				$correspXref->setAttribute('rid', $correspId);
+				$contrib->appendChild($correspXref);
+			}
+		}
+
+		// Emitir nodos <aff> deduplicados directamente bajo <article-meta>
+		foreach ($activeAffs as $entry) {
+			$affItem = $entry['aff'];
+			$affEl = $this->createElement('aff');
+			$affEl->setAttribute('id', $entry['id']);
+			$articleMeta->appendChild($affEl);
+
+			$affEl->appendChild($this->createElement('label', $entry['label']));
+
+			if (($affItem['original'] ?? '') !== '') {
+				$instOriginal = $this->createElement('institution', $this->cleanOjsText($affItem['original']));
+				$instOriginal->setAttribute('content-type', 'original');
+				$affEl->appendChild($instOriginal);
+			}
+
+			if (($affItem['orgname'] ?? '') !== '') {
+				$instOrgname = $this->createElement('institution', $this->cleanOjsText($affItem['orgname']));
+				$instOrgname->setAttribute('content-type', 'orgname');
+				$affEl->appendChild($instOrgname);
+			}
+
+			if (($affItem['orgdiv1'] ?? '') !== '') {
+				$instOrgdiv1 = $this->createElement('institution', $this->cleanOjsText($affItem['orgdiv1']));
+				$instOrgdiv1->setAttribute('content-type', 'orgdiv1');
+				$affEl->appendChild($instOrgdiv1);
+			}
+
+			if (($affItem['orgdiv2'] ?? '') !== '') {
+				$instOrgdiv2 = $this->createElement('institution', $this->cleanOjsText($affItem['orgdiv2']));
+				$instOrgdiv2->setAttribute('content-type', 'orgdiv2');
+				$affEl->appendChild($instOrgdiv2);
+			}
+
+			$city = $affItem['city'] ?? '';
+			$state = $affItem['state'] ?? '';
+			if ($city !== '' || $state !== '') {
+				$addrLine = $this->createElement('addr-line');
+				$affEl->appendChild($addrLine);
+				if ($city !== '') {
+					$cityEl = $this->createElement('named-content', $this->cleanOjsText($city));
+					$cityEl->setAttribute('content-type', 'city');
+					$addrLine->appendChild($cityEl);
+				}
+				if ($state !== '') {
+					$stateEl = $this->createElement('named-content', $this->cleanOjsText($state));
+					$stateEl->setAttribute('content-type', 'state');
+					$addrLine->appendChild($stateEl);
+				}
+			}
+
+			$countryCode = $affItem['countryCode'] ?? '';
+			$countryName = $affItem['countryName'] ?? '';
+			if ($countryCode !== '' || $countryName !== '') {
+				$countryDisplay = $countryName !== '' ? $countryName : $countryCode;
+				$countryEl = $this->createElement('country', $this->cleanOjsText($countryDisplay));
+				if ($countryCode !== '') {
+					$countryEl->setAttribute('country', $countryCode);
+				}
+				$affEl->appendChild($countryEl);
+			}
+		}
+
+		// Emitir <author-notes>/<corresp> para todos los autores de correspondencia
+		if (!empty($correspEntries)) {
+			$authorNotes = $this->createElement('author-notes');
+			$articleMeta->appendChild($authorNotes);
+
+			foreach ($correspEntries as $correspEntry) {
+				$correspEl = $this->createElement('corresp');
+				$correspEl->setAttribute('id', $correspEntry['id']);
+				$authorNotes->appendChild($correspEl);
+
+				$correspEl->appendChild($this->createElement('label', '*'));
+
+				$fullName = trim($correspEntry['info']['givenName'] . ' ' . $correspEntry['info']['familyName']);
+				$note = $correspEntry['note'];
+				$email = $correspEntry['info']['email'];
+
+				$prefixParts = [];
+				if ($fullName !== '') {
+					$prefixParts[] = $fullName;
+				}
+				if ($note !== '') {
+					$prefixParts[] = rtrim($note, '.');
+				}
+				$prefixText = implode('. ', $prefixParts);
+
+				if ($prefixText !== '') {
+					$correspEl->appendChild($this->createTextNode(' ' . $prefixText . '.'));
+				}
+				if ($email !== '') {
+					$correspEl->appendChild($this->createTextNode(' E-mail: '));
+					$correspEl->appendChild($this->createElement('email', $this->cleanOjsText($email)));
+				}
+			}
+		}
 	}
 
 	/**

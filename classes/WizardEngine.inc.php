@@ -1,5 +1,6 @@
 <?php
 import('plugins.generic.jatsWizard.classes.JATSFront');
+import('plugins.generic.jatsWizard.classes.JatsAffiliations');
 import('plugins.generic.jatsWizard.classes.PipelineApiClient');
 /**
  * WizardEngine
@@ -302,9 +303,9 @@ class WizardEngine
     {
         $workdir = $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'];
 
-        // Extraer metadatos JATS front del submission
+        // Extraer metadatos JATS front del submission (con respaldo en marked_data si OJS aún no tiene jatsAffiliations)
         $jatsFront = new JATSFront($this->getMarkedData('specific-use'));
-        $jatsFront->setDocumentMeta($this->request, $this->submission);
+        $jatsFront->setDocumentMeta($this->request, $this->submission, $this->getMarkedData('jatsAffiliations'));
         if ($return) {
             return $jatsFront->saveXML();
         }
@@ -328,11 +329,156 @@ class WizardEngine
         if (file_exists($articleXmlPath)) {
             $jats = new JATSFront($this->getMarkedData('specific-use'), $articleXmlPath);
             if ($jats->article) {
-                $jats->setDocumentMeta($this->request, $this->submission);
+                $jats->setDocumentMeta($this->request, $this->submission, $this->getMarkedData('jatsAffiliations'));
                 $jats->save($articleXmlPath);
                 $this->clearPublications();
             }
         }
+    }
+
+    /**
+     * Devuelve los datos de autores de OJS, el catálogo de filiaciones actual (o autodetectado)
+     * y el catálogo de países ISO para el paso de "Autores y filiaciones" del asistente.
+     *
+     * @return array
+     */
+    public function getAffiliationsPayload()
+    {
+        $publication = $this->submission ? $this->submission->getCurrentPublication() : null;
+        $authors = $this->submission ? $this->submission->getAuthors() : [];
+        $primaryContactId = $publication ? $publication->getData('primaryContactId') : null;
+
+        $savedRaw = $publication ? $publication->getData('jatsAffiliations') : null;
+        $saved = JatsAffiliations::parse($savedRaw);
+        $source = 'ojs_publication';
+
+        if ($saved === null) {
+            $markedFallback = JatsAffiliations::parse($this->getMarkedData('jatsAffiliations'));
+            if ($markedFallback !== null) {
+                $saved = $markedFallback;
+                $source = 'marked_data';
+            } else {
+                $source = 'auto';
+            }
+        }
+
+        $resolved = JatsAffiliations::resolveForAuthors($saved, $authors, $primaryContactId);
+
+        $authorsPayload = [];
+        $primaryIdStr = ($primaryContactId !== null && $primaryContactId !== '') ? (string) $primaryContactId : null;
+        foreach ($authors as $idx => $author) {
+            $info = JatsAffiliations::extractAuthorInfo($author, $idx);
+            $authorsPayload[] = [
+                'id' => $info['id'],
+                'givenName' => $info['givenName'],
+                'familyName' => $info['familyName'],
+                'email' => $info['email'],
+                'orcid' => $info['orcid'],
+                'ojsAffiliation' => $info['affiliation'],
+                'ojsCountryCode' => $info['countryCode'],
+                'ojsCountryName' => $info['countryName'],
+                'isPrimaryContact' => ($primaryIdStr !== null && $info['id'] === $primaryIdStr),
+            ];
+        }
+
+        return [
+            'source' => $source,
+            'primaryContactId' => $primaryIdStr,
+            'submissionLocale' => $this->submission ? $this->submission->getLocale() : 'en_US',
+            'authors' => $authorsPayload,
+            'data' => $resolved,
+            'countries' => JatsAffiliations::getCountryOptions(),
+        ];
+    }
+
+    /**
+     * Guarda el catálogo de filiaciones y autores de correspondencia en la Publication de OJS
+     * (y copia en marked_data.json), regenera <front> en article.xml y, opcionalmente,
+     * sincroniza el campo de afiliación plano en los autores nativos de OJS.
+     *
+     * @param array $payload
+     * @param bool $syncToOjsAuthors
+     * @return array
+     */
+    public function saveAffiliations(array $payload, $syncToOjsAuthors = false)
+    {
+        if (!$this->submission) {
+            throw new Exception('No submission loaded.');
+        }
+
+        $publication = $this->submission->getCurrentPublication();
+        if (!$publication) {
+            throw new Exception('No current publication found.');
+        }
+
+        $authors = $this->submission->getAuthors();
+        $validAuthorIds = [];
+        foreach ($authors as $idx => $author) {
+            $info = JatsAffiliations::extractAuthorInfo($author, $idx);
+            $validAuthorIds[] = $info['id'];
+        }
+
+        $normalized = JatsAffiliations::normalize($payload, $validAuthorIds);
+        if (!array_key_exists('correspondingAuthorIds', $normalized)) {
+            $normalized['correspondingAuthorIds'] = [];
+        }
+
+        // Persistir en Publication (publication_settings)
+        $encoded = JatsAffiliations::encode($normalized);
+        $publicationParams = ['jatsAffiliations' => $encoded];
+
+        if ($syncToOjsAuthors && !empty($normalized['correspondingAuthorIds'])) {
+            $currentPrimary = (string) $publication->getData('primaryContactId');
+            if (!in_array($currentPrimary, $normalized['correspondingAuthorIds'], true)) {
+                $publicationParams['primaryContactId'] = (int) $normalized['correspondingAuthorIds'][0];
+            }
+        }
+
+        $publicationService = Services::get('publication');
+        $publication = $publicationService->edit($publication, $publicationParams, $this->request);
+
+        // Respaldo portable dentro del workdir / .mark.zip
+        $this->updateMarkedData(['jatsAffiliations' => $normalized]);
+
+        // Sincronización opcional con el campo nativo `affiliation` de los autores de OJS
+        $syncedAuthors = 0;
+        if ($syncToOjsAuthors) {
+            $authorService = Services::get('author');
+            $locale = $this->submission->getLocale();
+            foreach ($authors as $author) {
+                $aid = (string) $author->getId();
+                $plainAff = JatsAffiliations::formatAuthorPlainAffiliation($aid, $normalized, '; ');
+
+                $affByLocale = $author->getAffiliation(null);
+                if (!is_array($affByLocale)) {
+                    $affByLocale = [];
+                }
+                $affByLocale[$locale] = $plainAff;
+
+                $authorParams = ['affiliation' => $affByLocale];
+                $currentCountry = trim((string) $author->getData('country'));
+                if ($currentCountry === '') {
+                    $firstCountry = JatsAffiliations::getFirstAuthorCountryCode($aid, $normalized);
+                    if ($firstCountry !== '') {
+                        $authorParams['country'] = $firstCountry;
+                    }
+                }
+
+                $authorService->edit($author, $authorParams, $this->request);
+                $syncedAuthors++;
+            }
+        }
+
+        // Recargar submission con los cambios persistidos y regenerar <front> al vuelo
+        $this->submission = Services::get('submission')->get($this->submission->getId());
+        $this->refreshFront();
+
+        return [
+            'status' => 'ok',
+            'syncedToOjs' => (bool) $syncToOjsAuthors,
+            'syncedAuthors' => $syncedAuthors,
+            'payload' => $this->getAffiliationsPayload(),
+        ];
     }
 
     public function startWizard($citations = null)

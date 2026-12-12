@@ -122,6 +122,9 @@ msgstr "Save markup and return to OJS"
 msgid "plugins.generic.jatsWizard.wizard.cancel"
 msgstr "Cancel and close"
 
+msgid "plugins.generic.jatsWizard.wizard.step0"
+msgstr "Authors & affiliations"
+
 msgid "plugins.generic.jatsWizard.wizard.step1"
 msgstr "Table of contents"
 
@@ -256,3 +259,111 @@ msgstr "Article number / e-location"
 
 msgid "plugins.generic.jatsWizard.publication.elocationId.description"
 msgstr "Electronic article identifier within the issue (e.g. e01, e02). When set, JATS XML will emit elocation-id and page-count instead of fpage/lpage."
+
+msgid "plugins.generic.jatsWizard.wizard.reviewAffiliations"
+msgstr "Authors and affiliations"
+
+msgid "plugins.generic.jatsWizard.wizard.affiliationsDesc"
+msgstr "Manage the article's unique affiliation catalog (with optional SciELO breakdown), assign affiliations to each author, and mark one or more corresponding authors (*). Changes are persisted on the OJS publication and update the JATS XML header immediately."
+
+msgid "plugins.generic.jatsWizard.wizard.affiliationsPreview"
+msgstr "Byline and affiliations preview"
+
+msgid "plugins.generic.jatsWizard.wizard.affiliationsCatalog"
+msgstr "Article affiliations catalog"
+
+msgid "plugins.generic.jatsWizard.wizard.authorsMatrix"
+msgstr "Author affiliations and correspondence assignment"
+
+msgid "plugins.generic.jatsWizard.wizard.addAffiliation"
+msgstr "Add affiliation"
+
+msgid "plugins.generic.jatsWizard.wizard.splitSemicolon"
+msgstr "Split affiliations by “;”"
+
+msgid "plugins.generic.jatsWizard.wizard.syncOjs"
+msgstr "Sync with OJS"
+
+msgid "plugins.generic.jatsWizard.wizard.syncOjsConfirm"
+msgstr "This will save the structured affiliations and also update each author's plain-text “Affiliation” field in OJS (joining assigned affiliations with “; ”). Continue?"
+
+msgid "plugins.generic.jatsWizard.wizard.syncOjsSuccess"
+msgstr "Affiliations saved and synced with OJS authors."
+
+msgid "plugins.generic.jatsWizard.wizard.affSaveSuccess"
+msgstr "Affiliations saved and JATS XML updated."
+
+msgid "plugins.generic.jatsWizard.wizard.affSaveError"
+msgstr "Error saving affiliations"
+
+msgid "plugins.generic.jatsWizard.wizard.affOriginalLabel"
+msgstr "Full affiliation text (original)"
+
+msgid "plugins.generic.jatsWizard.wizard.affOriginalPlaceholder"
+msgstr "e.g., Polibienestar Research Institute, University of Valencia, Valencia, Spain"
+
+msgid "plugins.generic.jatsWizard.wizard.affCountryLabel"
+msgstr "Country (ISO)"
+
+msgid "plugins.generic.jatsWizard.wizard.affCountryNone"
+msgstr "— No country —"
+
+msgid "plugins.generic.jatsWizard.wizard.affScieloToggle"
+msgstr "SciELO breakdown (institution, division, city)"
+
+msgid "plugins.generic.jatsWizard.wizard.affOrgname"
+msgstr "Main institution (orgname)"
+
+msgid "plugins.generic.jatsWizard.wizard.affOrgdiv1"
+msgstr "Division / Dept. / Institute (orgdiv1)"
+
+msgid "plugins.generic.jatsWizard.wizard.affOrgdiv2"
+msgstr "Subdivision (orgdiv2)"
+
+msgid "plugins.generic.jatsWizard.wizard.affCity"
+msgstr "City (city)"
+
+msgid "plugins.generic.jatsWizard.wizard.affState"
+msgstr "State / Province (state)"
+
+msgid "plugins.generic.jatsWizard.wizard.affComposeOriginal"
+msgstr "Compose original text from breakdown"
+
+msgid "plugins.generic.jatsWizard.wizard.affUnassigned"
+msgstr "Unassigned (will not be emitted in XML)"
+
+msgid "plugins.generic.jatsWizard.wizard.affAuthorsCount"
+msgstr "author(s)"
+
+msgid "plugins.generic.jatsWizard.wizard.affNoAffiliations"
+msgstr "No affiliations yet. Click “Add affiliation” to create the first one."
+
+msgid "plugins.generic.jatsWizard.wizard.affNoAuthors"
+msgstr "No authors found in the OJS publication."
+
+msgid "plugins.generic.jatsWizard.wizard.affCorresponding"
+msgstr "Corresponding (*)"
+
+msgid "plugins.generic.jatsWizard.wizard.affPrimaryOjs"
+msgstr "OJS primary contact"
+
+msgid "plugins.generic.jatsWizard.wizard.affCorrespNotePlaceholder"
+msgstr "Optional postal address or correspondence note (emitted in <author-notes>/<corresp>)"
+
+msgid "plugins.generic.jatsWizard.wizard.affMoveUp"
+msgstr "Move up"
+
+msgid "plugins.generic.jatsWizard.wizard.affMoveDown"
+msgstr "Move down"
+
+msgid "plugins.generic.jatsWizard.wizard.affDelete"
+msgstr "Delete affiliation"
+
+msgid "plugins.generic.jatsWizard.wizard.affDeleteConfirm"
+msgstr "This affiliation is assigned to one or more authors. Delete it anyway?"
+
+msgid "plugins.generic.jatsWizard.wizard.affOjsOriginalHint"
+msgstr "OJS:"
+
+msgid "plugins.generic.jatsWizard.wizard.saveSuccess"
+msgstr "Markup saved successfully"

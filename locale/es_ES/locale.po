@@ -121,6 +121,9 @@ msgstr "Guardar marcado y volver OJS"
 msgid "plugins.generic.jatsWizard.wizard.cancel"
 msgstr "Cancelar y cerrar"
 
+msgid "plugins.generic.jatsWizard.wizard.step0"
+msgstr "Autores y filiaciones"
+
 msgid "plugins.generic.jatsWizard.wizard.step1"
 msgstr "Tabla de contenidos"
 
@@ -255,3 +258,111 @@ msgstr "Nº de artículo / e-location"
 
 msgid "plugins.generic.jatsWizard.publication.elocationId.description"
 msgstr "Identificador electrónico del artículo dentro del número (p. ej. e01, e02). Si se indica, el XML-JATS generará elocation-id y page-count en lugar de fpage/lpage."
+
+msgid "plugins.generic.jatsWizard.wizard.reviewAffiliations"
+msgstr "Autores y filiaciones"
+
+msgid "plugins.generic.jatsWizard.wizard.affiliationsDesc"
+msgstr "Gestiona el catálogo único de filiaciones (con desglose SciELO opcional), asígnalas a cada autor y marca uno o varios autores de correspondencia (*). Los cambios se guardan en la publicación de OJS y actualizan directamente la cabecera del XML-JATS."
+
+msgid "plugins.generic.jatsWizard.wizard.affiliationsPreview"
+msgstr "Vista previa de firma y filiaciones"
+
+msgid "plugins.generic.jatsWizard.wizard.affiliationsCatalog"
+msgstr "Catálogo de filiaciones del artículo"
+
+msgid "plugins.generic.jatsWizard.wizard.authorsMatrix"
+msgstr "Asignación de filiaciones y correspondencia por autor"
+
+msgid "plugins.generic.jatsWizard.wizard.addAffiliation"
+msgstr "Añadir filiación"
+
+msgid "plugins.generic.jatsWizard.wizard.splitSemicolon"
+msgstr "Separar filiaciones por «;»"
+
+msgid "plugins.generic.jatsWizard.wizard.syncOjs"
+msgstr "Sincronizar con OJS"
+
+msgid "plugins.generic.jatsWizard.wizard.syncOjsConfirm"
+msgstr "Esto guardará las filiaciones estructuradas y actualizará también el campo de texto «Afiliación» de los autores en OJS (uniendo sus filiaciones con «; »). ¿Desea continuar?"
+
+msgid "plugins.generic.jatsWizard.wizard.syncOjsSuccess"
+msgstr "Filiaciones guardadas y sincronizadas con los autores de OJS."
+
+msgid "plugins.generic.jatsWizard.wizard.affSaveSuccess"
+msgstr "Filiaciones guardadas y XML-JATS actualizado."
+
+msgid "plugins.generic.jatsWizard.wizard.affSaveError"
+msgstr "Error al guardar las filiaciones"
+
+msgid "plugins.generic.jatsWizard.wizard.affOriginalLabel"
+msgstr "Texto completo de la filiación (original)"
+
+msgid "plugins.generic.jatsWizard.wizard.affOriginalPlaceholder"
+msgstr "Ej.: Polibienestar Research Institute, University of Valencia, Valencia, Spain"
+
+msgid "plugins.generic.jatsWizard.wizard.affCountryLabel"
+msgstr "País (ISO)"
+
+msgid "plugins.generic.jatsWizard.wizard.affCountryNone"
+msgstr "— Sin país —"
+
+msgid "plugins.generic.jatsWizard.wizard.affScieloToggle"
+msgstr "Desglose SciELO (institución, división, ciudad)"
+
+msgid "plugins.generic.jatsWizard.wizard.affOrgname"
+msgstr "Institución principal (orgname)"
+
+msgid "plugins.generic.jatsWizard.wizard.affOrgdiv1"
+msgstr "División / Dpto. / Instituto (orgdiv1)"
+
+msgid "plugins.generic.jatsWizard.wizard.affOrgdiv2"
+msgstr "Subdivisión (orgdiv2)"
+
+msgid "plugins.generic.jatsWizard.wizard.affCity"
+msgstr "Ciudad (city)"
+
+msgid "plugins.generic.jatsWizard.wizard.affState"
+msgstr "Provincia / Estado (state)"
+
+msgid "plugins.generic.jatsWizard.wizard.affComposeOriginal"
+msgstr "Componer texto original desde desglose"
+
+msgid "plugins.generic.jatsWizard.wizard.affUnassigned"
+msgstr "Sin asignar (no se emitirá en el XML)"
+
+msgid "plugins.generic.jatsWizard.wizard.affAuthorsCount"
+msgstr "autor(es)"
+
+msgid "plugins.generic.jatsWizard.wizard.affNoAffiliations"
+msgstr "No hay filiaciones todavía. Pulsa «Añadir filiación» para crear la primera."
+
+msgid "plugins.generic.jatsWizard.wizard.affNoAuthors"
+msgstr "No se han encontrado autores registrados en la publicación de OJS."
+
+msgid "plugins.generic.jatsWizard.wizard.affCorresponding"
+msgstr "Correspondencia (*)"
+
+msgid "plugins.generic.jatsWizard.wizard.affPrimaryOjs"
+msgstr "Contacto principal OJS"
+
+msgid "plugins.generic.jatsWizard.wizard.affCorrespNotePlaceholder"
+msgstr "Dirección postal o nota de correspondencia opcional (se incluirá en <author-notes>/<corresp>)"
+
+msgid "plugins.generic.jatsWizard.wizard.affMoveUp"
+msgstr "Subir"
+
+msgid "plugins.generic.jatsWizard.wizard.affMoveDown"
+msgstr "Bajar"
+
+msgid "plugins.generic.jatsWizard.wizard.affDelete"
+msgstr "Eliminar filiación"
+
+msgid "plugins.generic.jatsWizard.wizard.affDeleteConfirm"
+msgstr "Esta filiación está asignada a uno o más autores. ¿Desea eliminarla igualmente?"
+
+msgid "plugins.generic.jatsWizard.wizard.affOjsOriginalHint"
+msgstr "OJS:"
+
+msgid "plugins.generic.jatsWizard.wizard.saveSuccess"
+msgstr "Marcado guardado correctamente"

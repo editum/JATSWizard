@@ -51,18 +51,22 @@
         <div class="header-steps">
             <div class="header-step" data-index="0">
                 <div class="circle">1</div>
-                {translate key="plugins.generic.jatsWizard.wizard.step1"}
+                {translate key="plugins.generic.jatsWizard.wizard.step0"}
             </div>
             <div class="header-step" data-index="1">
                 <div class="circle">2</div>
-                {translate key="plugins.generic.jatsWizard.wizard.step2"}
+                {translate key="plugins.generic.jatsWizard.wizard.step1"}
             </div>
             <div class="header-step" data-index="2">
                 <div class="circle">3</div>
-                {translate key="plugins.generic.jatsWizard.wizard.step3"}
+                {translate key="plugins.generic.jatsWizard.wizard.step2"}
             </div>
             <div class="header-step" data-index="3">
                 <div class="circle">4</div>
+                {translate key="plugins.generic.jatsWizard.wizard.step3"}
+            </div>
+            <div class="header-step" data-index="4">
+                <div class="circle">5</div>
                 {translate key="plugins.generic.jatsWizard.wizard.step4"}
             </div>
         </div>
@@ -78,10 +82,47 @@
             <button type="button" class="float-right btn btn-sm btn-primary finish" id="save-ojs" style="float:right;display: none;"><i class="fa-solid fa-cloud-arrow-up"></i> {translate key="plugins.generic.jatsWizard.wizard.exportOjs"}</button>
         </div>
         <div id="wizard-inner">
-            <!-- Paso 1: Inicio -->
+            <!-- Paso 1: Autores y filiaciones -->
+            <div class="step" id="step0">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h5 class="mb-0">{translate key="plugins.generic.jatsWizard.wizard.reviewAffiliations"}</h5>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="split-affiliations-btn" style="display:none;">
+                            <i class="fa-solid fa-scissors"></i> {translate key="plugins.generic.jatsWizard.wizard.splitSemicolon"}
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="sync-affiliations-ojs-btn">
+                            <i class="fa-solid fa-rotate"></i> {translate key="plugins.generic.jatsWizard.wizard.syncOjs"}
+                        </button>
+                    </div>
+                </div>
+                <p class="text-muted small mb-3">{translate key="plugins.generic.jatsWizard.wizard.affiliationsDesc"}</p>
+
+                <div id="affiliations-feedback" class="alert py-2 px-3 small" style="display:none;" role="alert"></div>
+
+                <!-- Vista previa en vivo -->
+                <div class="card mb-3 aff-preview-card">
+                    <div class="card-header py-1 px-2 small fw-semibold bg-light">
+                        <i class="fa-solid fa-eye me-1"></i> {translate key="plugins.generic.jatsWizard.wizard.affiliationsPreview"}
+                    </div>
+                    <div class="card-body py-2 px-3" id="affiliationsLivePreview"></div>
+                </div>
+
+                <!-- Catálogo de filiaciones -->
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="mb-0 fw-semibold">{translate key="plugins.generic.jatsWizard.wizard.affiliationsCatalog"}</h6>
+                    <button type="button" class="btn btn-sm btn-primary" id="add-affiliation-btn">
+                        <i class="fa-solid fa-plus"></i> {translate key="plugins.generic.jatsWizard.wizard.addAffiliation"}
+                    </button>
+                </div>
+                <div id="affiliationsCatalog" class="mb-4"></div>
+
+                <!-- Matriz autores <-> filiaciones y correspondencia -->
+                <h6 class="mb-2 fw-semibold">{translate key="plugins.generic.jatsWizard.wizard.authorsMatrix"}</h6>
+                <div id="authorsAffiliationsList"></div>
+            </div>
 
             <!-- Paso 2: Revisar tabla de contenidos -->
-            <div class="step" id="step0">
+            <div class="step" id="step1">
                 <h5>{translate key="plugins.generic.jatsWizard.wizard.reviewToc"}</h5>
                 <p>{translate key="plugins.generic.jatsWizard.wizard.tocDesc"} <a href="{$assetsUrl}/doc/#table-contents-review" target="_blank">{translate key="plugins.generic.jatsWizard.wizard.tocLink"}</a></p>
                 <div id="tableOfContents">
@@ -99,9 +140,9 @@
             </div>
 
             <!-- Paso 3: Validación de imágenes y tablas -->
-            <div class="step" id="step1">
+            <div class="step" id="step2">
                 <h5>{translate key="plugins.generic.jatsWizard.wizard.reviewFigures"}</h5>
-                <h6 class="mb-2">Se han detectado 4 imágenes</h6>
+                <h6 class="mb-2" id="figures-counter-heading">Se han detectado 4 imágenes</h6>
                 <p>
                     {translate key="plugins.generic.jatsWizard.wizard.figuresDesc"} <a href="{$assetsUrl}/doc/#figures-review" target="_blank">{translate key="plugins.generic.jatsWizard.wizard.figuresLink"}</a>
                 </p>
@@ -111,7 +152,7 @@
             </div>
 
             <!-- Paso 4: Revisión de referencias -->
-            <div class="step" id="step2">
+            <div class="step" id="step3">
                 <h5 style="margin-bottom:15px">{translate key="plugins.generic.jatsWizard.wizard.reviewRefs"}
                     <a href="#" style="float:right" class="btn btn-sm btn-secondary" id="regenerate-references">{translate key="plugins.generic.jatsWizard.wizard.regenOjs"}</a>
                 </h5>
@@ -123,7 +164,7 @@
             </div>
 
             <!-- Paso 5: Revisión de citaciones -->
-            <div class="step" id="step3">
+            <div class="step" id="step4">
                 <h5>{translate key="plugins.generic.jatsWizard.wizard.reviewCitations"}</h5>
                 <div id="articleText">
                     <!-- El texto del artículo se generará dinámicamente con JavaScript -->
@@ -173,7 +214,35 @@
             addAuthor: '{translate key="plugins.generic.jatsWizard.wizard.addAuthor" escape="javascript"}',
             addField: '{translate key="plugins.generic.jatsWizard.wizard.addField" escape="javascript"}',
             copyToClipboard: '{translate key="plugins.generic.jatsWizard.wizard.copyToClipboard" escape="javascript"}',
-            copied: '{translate key="plugins.generic.jatsWizard.wizard.copied" escape="javascript"}'
+            copied: '{translate key="plugins.generic.jatsWizard.wizard.copied" escape="javascript"}',
+            saveSuccess: '{translate key="plugins.generic.jatsWizard.wizard.saveSuccess" escape="javascript"}',
+            syncOjsConfirm: '{translate key="plugins.generic.jatsWizard.wizard.syncOjsConfirm" escape="javascript"}',
+            syncOjsSuccess: '{translate key="plugins.generic.jatsWizard.wizard.syncOjsSuccess" escape="javascript"}',
+            affSaveSuccess: '{translate key="plugins.generic.jatsWizard.wizard.affSaveSuccess" escape="javascript"}',
+            affSaveError: '{translate key="plugins.generic.jatsWizard.wizard.affSaveError" escape="javascript"}',
+            affOriginalLabel: '{translate key="plugins.generic.jatsWizard.wizard.affOriginalLabel" escape="javascript"}',
+            affOriginalPlaceholder: '{translate key="plugins.generic.jatsWizard.wizard.affOriginalPlaceholder" escape="javascript"}',
+            affCountryLabel: '{translate key="plugins.generic.jatsWizard.wizard.affCountryLabel" escape="javascript"}',
+            affCountryNone: '{translate key="plugins.generic.jatsWizard.wizard.affCountryNone" escape="javascript"}',
+            affScieloToggle: '{translate key="plugins.generic.jatsWizard.wizard.affScieloToggle" escape="javascript"}',
+            affOrgname: '{translate key="plugins.generic.jatsWizard.wizard.affOrgname" escape="javascript"}',
+            affOrgdiv1: '{translate key="plugins.generic.jatsWizard.wizard.affOrgdiv1" escape="javascript"}',
+            affOrgdiv2: '{translate key="plugins.generic.jatsWizard.wizard.affOrgdiv2" escape="javascript"}',
+            affCity: '{translate key="plugins.generic.jatsWizard.wizard.affCity" escape="javascript"}',
+            affState: '{translate key="plugins.generic.jatsWizard.wizard.affState" escape="javascript"}',
+            affComposeOriginal: '{translate key="plugins.generic.jatsWizard.wizard.affComposeOriginal" escape="javascript"}',
+            affUnassigned: '{translate key="plugins.generic.jatsWizard.wizard.affUnassigned" escape="javascript"}',
+            affAuthorsCount: '{translate key="plugins.generic.jatsWizard.wizard.affAuthorsCount" escape="javascript"}',
+            affNoAffiliations: '{translate key="plugins.generic.jatsWizard.wizard.affNoAffiliations" escape="javascript"}',
+            affNoAuthors: '{translate key="plugins.generic.jatsWizard.wizard.affNoAuthors" escape="javascript"}',
+            affCorresponding: '{translate key="plugins.generic.jatsWizard.wizard.affCorresponding" escape="javascript"}',
+            affPrimaryOjs: '{translate key="plugins.generic.jatsWizard.wizard.affPrimaryOjs" escape="javascript"}',
+            affCorrespNotePlaceholder: '{translate key="plugins.generic.jatsWizard.wizard.affCorrespNotePlaceholder" escape="javascript"}',
+            affMoveUp: '{translate key="plugins.generic.jatsWizard.wizard.affMoveUp" escape="javascript"}',
+            affMoveDown: '{translate key="plugins.generic.jatsWizard.wizard.affMoveDown" escape="javascript"}',
+            affDelete: '{translate key="plugins.generic.jatsWizard.wizard.affDelete" escape="javascript"}',
+            affDeleteConfirm: '{translate key="plugins.generic.jatsWizard.wizard.affDeleteConfirm" escape="javascript"}',
+            affOjsOriginalHint: '{translate key="plugins.generic.jatsWizard.wizard.affOjsOriginalHint" escape="javascript"}'
         };
     </script>
     <script src="{$assetsUrl}/js/wizard.js?v={$smarty.const.JATSWIZARD_VERSION}"></script>

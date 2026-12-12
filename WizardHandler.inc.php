@@ -153,6 +153,23 @@ class WizardHandler extends Handler
                 //header("Content-Type: application/xml; charset=UTF-8");
                 echo $this->engine->generateFromXml(true);
                 return;
+            case 'affiliations':
+                header('Content-Type: application/json; charset=UTF-8');
+                echo json_encode($this->engine->getAffiliationsPayload(), JSON_UNESCAPED_UNICODE);
+                return;
+            case 'save_affiliations':
+                header('Content-Type: application/json; charset=UTF-8');
+                $rawPayload = $request->getUserVar('affiliations');
+                $decoded = is_string($rawPayload) ? json_decode($rawPayload, true) : $rawPayload;
+                if (!is_array($decoded)) {
+                    http_response_code(400);
+                    echo json_encode(['status' => 'error', 'message' => 'Invalid affiliations payload']);
+                    return;
+                }
+                $syncOjs = !empty($request->getUserVar('syncOjs'));
+                $result = $this->engine->saveAffiliations($decoded, $syncOjs);
+                echo json_encode($result, JSON_UNESCAPED_UNICODE);
+                return;
             case 'start':
                 if (!empty($opts = $request->getUserVar('opts'))) {
                     $this->engine->setOptions($request);

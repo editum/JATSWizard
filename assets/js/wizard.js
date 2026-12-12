@@ -44,6 +44,13 @@ class Wizard {
         this.engineUrl = JATSWIZARD_ENGINE_URL;
         this._updateSteps();
         this.selectedSections = '';
+        this.dirty = false;
+        this.affiliationsDirty = false;
+        this.affiliationsState = null;
+        this.affiliationsAuthors = [];
+        this.affiliationsCountries = {};
+        this._affExpandedScielo = {};
+        this._affNextTempId = 1;
         this.setDirty(false);
         this.init();
     }
@@ -202,7 +209,7 @@ class Wizard {
             }
         });
 
-        const header = this.wizard.querySelector('#step1 > h6');
+        const header = this.wizard.querySelector('#figures-counter-heading');
         if (!header) return;
 
         header.innerHTML = 'Se han detectado ' + this.figures.length + ' elementos en el documento';
@@ -262,6 +269,7 @@ class Wizard {
     async loadDocuments() {
         this.xml = await $.ajax({ url: this.engineUrl + "&op=xml", method: 'GET' });
         await this.refreshDocument();
+        await this.loadAffiliations();
         this.index = this._extractIndexFromJATS();
         this.wizard.querySelector('#tableOfContents').innerHTML = '';
         this.wizard.querySelector('#tableOfContents').appendChild(this._convertIndexToHTML(this.index));
@@ -633,24 +641,49 @@ class Wizard {
         container.normalize();
     }
     isDirty() {
-        return this.dirty;
+        return Boolean(this.dirty || this.affiliationsDirty);
+    }
+
+    async flushPendingChanges() {
+        if (this.affiliationsDirty) {
+            const saved = await this.saveAffiliations(false);
+            if (!saved) {
+                return false;
+            }
+        }
+        if (this.dirty) {
+            await this.reconvertDocument();
+        }
+        return true;
     }
 
     async init() {
         this.setDirty(false);
+        this.setAffiliationsDirty(false);
+        this._initAffiliationsListeners();
+        $('.header-step').click(async (event) => {
+            const targetIndex = parseInt(event.currentTarget.dataset.index, 10);
+            if (isNaN(targetIndex) || targetIndex === this.currentStep) {
+                return;
+            }
+            const ok = await this.flushPendingChanges();
+            if (!ok) return;
+            this.showStep(targetIndex);
+            if (this._panel) {
+                this.hideSearchNavigationPanel($('#articleText')[0]);
+            }
+        });
         $('.next-step').click(async () => {
-            if (this.currentStep < this.steps.length + 1) {
-                if (this.isDirty()) {
-                    await this.reconvertDocument();
-                }
+            if (this.currentStep < this.steps.length - 1) {
+                const ok = await this.flushPendingChanges();
+                if (!ok) return;
                 this.showStep(this.currentStep + 1);
             }
         });
         $('.prev-step').click(async () => {
             if (this.currentStep > 0) {
-                if (this.isDirty()) {
-                    await this.reconvertDocument();
-                }
+                const ok = await this.flushPendingChanges();
+                if (!ok) return;
                 this.showStep(this.currentStep - 1);
 
                 if (this._panel) {
@@ -658,7 +691,10 @@ class Wizard {
                 }
             }
         });
-        $('#update-doc-form input').change(() => {
+        $('#update-doc-form input').change(async () => {
+            if (this.affiliationsDirty) {
+                await this.saveAffiliations(false);
+            }
             showLoadingMask('Reconvirtiendo documento...');
             const form = document.getElementById('update-doc-form');
             const stateFields = {
@@ -685,7 +721,7 @@ class Wizard {
             $('#automark-options').toggle();
         });
         $('#save-button').click(async () => {
-            await this.reconvertDocument();
+            await this.flushPendingChanges();
         });
         $('#regenerate-references').click(async (event) => {
             await this.reconvertDocument(null, true);
@@ -702,7 +738,8 @@ class Wizard {
         $('#save-ojs').click(async () => {
             if (this.isDirty()) {
                 if (confirm(window.WIZARD_I18N.confirmUnvalidated)) {
-                    await this.reconvertDocument();
+                    const ok = await this.flushPendingChanges();
+                    if (!ok) return;
                     location.href = '?op=save_ojs';
                 }
             } else {
@@ -761,9 +798,8 @@ class Wizard {
             } else if (target.is('#ojs-zip')) {
                 this.showOption('ojs_zip', '_self');
             } else if (target.is('#save-marked')) {
-                if (this.isDirty()) {
-                    await this.reconvertDocument();
-                }
+                const ok = await this.flushPendingChanges();
+                if (!ok) return;
                 await $.ajax({
                     url: this.engineUrl + '&op=save_mark'
                 });
@@ -949,16 +985,23 @@ class Wizard {
         }, 1000 * 60 * 2);
     }
     setDirty(dirty) {
-        this.dirty = dirty;
-        $(document.body).toggleClass('dirty', dirty);
-        $('#save-button').prop('disabled', !dirty);
-        $('#save-button').toggleClass('disabled', !dirty);
-        //$('#save-ojs').prop('disabled', dirty);
+        this.dirty = Boolean(dirty);
+        this._syncDirtyUI();
+    }
+    setAffiliationsDirty(dirty) {
+        this.affiliationsDirty = Boolean(dirty);
+        this._syncDirtyUI();
+    }
+    _syncDirtyUI() {
+        const anyDirty = this.isDirty();
+        $(document.body).toggleClass('dirty', anyDirty);
+        $('#save-button').prop('disabled', !anyDirty);
+        $('#save-button').toggleClass('disabled', !anyDirty);
+        $('#save-button').css('opacity', anyDirty ? 1 : 0);
     }
     async showOption(option, target) {
-        if (this.isDirty()) {
-            await this.reconvertDocument();
-        }
+        const ok = await this.flushPendingChanges();
+        if (!ok) return;
         window.open(this.engineUrl + '&op=' + option, target);
     }
     showStep(stepNumber) {
@@ -973,6 +1016,7 @@ class Wizard {
     updateNavigationButtons() {
         if (this.currentStep === 0) {
             $('.navigation-buttons .prev-step').prop('disabled', true);
+            $('.navigation-buttons .next-step').show();
             $('.navigation-buttons #finish-button').hide();
         } else if (this.currentStep === this.steps.length - 1) {
             $('.navigation-buttons .prev-step').prop('disabled', false);
@@ -987,7 +1031,7 @@ class Wizard {
             $('.navigation-buttons #finish-button').hide();
         }
 
-        if (this.currentStep === 3) {
+        if (this.currentStep === this.steps.length - 1) {
             $('#highlight-years-container').show();
         } else {
             $('#highlight-years-container').hide();
@@ -2120,6 +2164,598 @@ class Wizard {
         // Normalizar el resultado final
         htmlContainer.normalize();
         return htmlContainer;
+    }
+
+    // =========================================================================
+    // Paso 1: Autores, filiaciones (granularidad SciELO) y correspondencia
+    // =========================================================================
+
+    _escapeHtml(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    _showAffiliationsFeedback(type, message) {
+        const box = $('#affiliations-feedback');
+        if (!box.length) return;
+        box.removeClass('alert-success alert-danger alert-info alert-warning')
+            .addClass('alert-' + type)
+            .text(message)
+            .stop(true, true)
+            .fadeIn(150);
+        clearTimeout(this._affFeedbackTimer);
+        this._affFeedbackTimer = setTimeout(() => {
+            box.fadeOut(300);
+        }, 4500);
+    }
+
+    _initAffiliationsListeners() {
+        $('#add-affiliation-btn').off('click').on('click', () => {
+            if (!this.affiliationsState) return;
+            const newId = 'aff-new-' + (this._affNextTempId++);
+            this.affiliationsState.affiliations.push({
+                id: newId,
+                original: '',
+                orgname: '',
+                orgdiv1: '',
+                orgdiv2: '',
+                city: '',
+                state: '',
+                countryCode: '',
+                countryName: ''
+            });
+            this.setAffiliationsDirty(true);
+            this._renderAffiliationsStep();
+            const lastInput = document.querySelector('#affiliationsCatalog .aff-card:last-child .aff-input-original');
+            if (lastInput) lastInput.focus();
+        });
+
+        $('#split-affiliations-btn').off('click').on('click', () => {
+            this._splitSemicolonAffiliations();
+        });
+
+        $('#sync-affiliations-ojs-btn').off('click').on('click', async () => {
+            if (!this.affiliationsState) return;
+            if (!confirm(window.WIZARD_I18N.syncOjsConfirm)) {
+                return;
+            }
+            await this.saveAffiliations(true);
+        });
+    }
+
+    async loadAffiliations() {
+        try {
+            const payload = await $.ajax({
+                url: this.engineUrl + '&op=affiliations',
+                method: 'GET',
+                dataType: 'json'
+            });
+            this._applyAffiliationsPayload(payload);
+            this.setAffiliationsDirty(false);
+        } catch (error) {
+            console.error('Error loading affiliations:', error);
+        }
+    }
+
+    _applyAffiliationsPayload(payload) {
+        this.affiliationsAuthors = Array.isArray(payload.authors) ? payload.authors : [];
+        this.affiliationsCountries = (payload.countries && typeof payload.countries === 'object') ? payload.countries : {};
+        const data = payload.data || {};
+        this.affiliationsState = {
+            version: data.version || 1,
+            affiliations: Array.isArray(data.affiliations) ? data.affiliations.map(a => ({
+                id: String(a.id || ''),
+                original: String(a.original || ''),
+                orgname: String(a.orgname || ''),
+                orgdiv1: String(a.orgdiv1 || ''),
+                orgdiv2: String(a.orgdiv2 || ''),
+                city: String(a.city || ''),
+                state: String(a.state || ''),
+                countryCode: String(a.countryCode || ''),
+                countryName: String(a.countryName || '')
+            })) : [],
+            authorMap: (data.authorMap && typeof data.authorMap === 'object') ? JSON.parse(JSON.stringify(data.authorMap)) : {},
+            correspondingAuthorIds: Array.isArray(data.correspondingAuthorIds) ? data.correspondingAuthorIds.map(String) : [],
+            correspNotes: (data.correspNotes && typeof data.correspNotes === 'object') ? JSON.parse(JSON.stringify(data.correspNotes)) : {}
+        };
+
+        this.affiliationsAuthors.forEach(author => {
+            const aid = String(author.id);
+            if (!Array.isArray(this.affiliationsState.authorMap[aid])) {
+                this.affiliationsState.authorMap[aid] = [];
+            }
+        });
+
+        this._renderAffiliationsStep();
+    }
+
+    async saveAffiliations(syncOjs = false) {
+        if (!this.affiliationsState) {
+            return true;
+        }
+        showLoadingMask(syncOjs ? 'Guardando y sincronizando con OJS...' : 'Guardando filiaciones...');
+        try {
+            const response = await $.ajax({
+                url: this.engineUrl + '&op=save_affiliations',
+                method: 'POST',
+                dataType: 'json',
+                data: {
+                    affiliations: JSON.stringify(this.affiliationsState),
+                    syncOjs: syncOjs ? 1 : 0
+                }
+            });
+            if (response && response.payload) {
+                this._applyAffiliationsPayload(response.payload);
+            }
+            this.xml = await $.ajax({ url: this.engineUrl + '&op=xml', method: 'GET' });
+            this.setAffiliationsDirty(false);
+            hideLoadingMask();
+            this._showAffiliationsFeedback(
+                'success',
+                syncOjs ? window.WIZARD_I18N.syncOjsSuccess : window.WIZARD_I18N.affSaveSuccess
+            );
+            return true;
+        } catch (error) {
+            hideLoadingMask();
+            let msg = error.message || error.statusText || 'Error desconocido.';
+            if (error.responseJSON && error.responseJSON.message) {
+                msg = error.responseJSON.message;
+            } else if (error.status === 401 || error.status === 403 || (error.responseText && error.responseText.includes('login'))) {
+                msg = 'La sesión de OJS ha expirado. Por favor, abra una nueva pestaña, inicie sesión en OJS y vuelva a intentarlo.';
+            }
+            this._showAffiliationsFeedback('danger', window.WIZARD_I18N.affSaveError + ': ' + msg);
+            this.error(window.WIZARD_I18N.affSaveError + ': ' + msg);
+            return false;
+        }
+    }
+
+    _getAffiliationUsageCounts() {
+        const counts = {};
+        if (!this.affiliationsState) return counts;
+        const map = this.affiliationsState.authorMap || {};
+        Object.keys(map).forEach(aid => {
+            (map[aid] || []).forEach(affId => {
+                counts[affId] = (counts[affId] || 0) + 1;
+            });
+        });
+        return counts;
+    }
+
+    _splitSemicolonAffiliations() {
+        if (!this.affiliationsState) return;
+        const newAffs = [];
+        const dedup = {};
+        const oldToNewList = {};
+
+        const registerPart = (text, template) => {
+            const clean = text.trim().replace(/\s+/g, ' ');
+            if (!clean) return null;
+            const key = clean.toLowerCase() + '|' + (template.countryCode || '').toLowerCase();
+            if (!dedup[key]) {
+                const id = 'aff-split-' + (this._affNextTempId++);
+                dedup[key] = id;
+                newAffs.push({
+                    id: id,
+                    original: clean,
+                    orgname: '',
+                    orgdiv1: '',
+                    orgdiv2: '',
+                    city: '',
+                    state: '',
+                    countryCode: template.countryCode || '',
+                    countryName: template.countryName || ''
+                });
+            }
+            return dedup[key];
+        };
+
+        this.affiliationsState.affiliations.forEach(aff => {
+            const parts = String(aff.original || '').split(/[;\n]+/).map(s => s.trim()).filter(Boolean);
+            if (parts.length <= 1) {
+                const key = (aff.original || '').trim().toLowerCase() + '|' + (aff.countryCode || '').toLowerCase();
+                if (!dedup[key]) {
+                    dedup[key] = aff.id;
+                    newAffs.push(aff);
+                }
+                oldToNewList[aff.id] = [dedup[key]];
+            } else {
+                const ids = [];
+                parts.forEach(part => {
+                    const id = registerPart(part, aff);
+                    if (id && !ids.includes(id)) ids.push(id);
+                });
+                oldToNewList[aff.id] = ids;
+            }
+        });
+
+        const newAuthorMap = {};
+        Object.keys(this.affiliationsState.authorMap).forEach(aid => {
+            const mapped = [];
+            (this.affiliationsState.authorMap[aid] || []).forEach(oldId => {
+                (oldToNewList[oldId] || []).forEach(newId => {
+                    if (!mapped.includes(newId)) mapped.push(newId);
+                });
+            });
+            newAuthorMap[aid] = mapped;
+        });
+
+        this.affiliationsState.affiliations = newAffs;
+        this.affiliationsState.authorMap = newAuthorMap;
+        this.setAffiliationsDirty(true);
+        this._renderAffiliationsStep();
+    }
+
+    _renderAffiliationsPreview() {
+        const previewEl = document.getElementById('affiliationsLivePreview');
+        if (!previewEl || !this.affiliationsState) return;
+
+        const affs = this.affiliationsState.affiliations;
+        const authorMap = this.affiliationsState.authorMap;
+        const correspIds = new Set(this.affiliationsState.correspondingAuthorIds || []);
+
+        // Calcular numeración efectiva igual que JATSFront (solo filiaciones asignadas si hay alguna)
+        const referenced = new Set();
+        Object.keys(authorMap).forEach(aid => {
+            (authorMap[aid] || []).forEach(id => referenced.add(id));
+        });
+        const activeAffs = referenced.size > 0
+            ? affs.filter(a => referenced.has(a.id))
+            : affs;
+        const idToNum = {};
+        activeAffs.forEach((a, idx) => {
+            idToNum[a.id] = idx + 1;
+        });
+
+        const authorHtmlParts = this.affiliationsAuthors.map(author => {
+            const aid = String(author.id);
+            const fullName = `${author.givenName || ''} ${author.familyName || ''}`.trim();
+            const nums = (authorMap[aid] || [])
+                .map(id => idToNum[id])
+                .filter(Boolean);
+            const isCorresp = correspIds.has(aid);
+            let sup = nums.join(',');
+            if (isCorresp) {
+                sup += '*';
+            }
+            return `<span>${this._escapeHtml(fullName)}${sup ? `<sup>${this._escapeHtml(sup)}</sup>` : ''}</span>`;
+        });
+
+        const affLinesHtml = activeAffs.map((aff, idx) => {
+            let text = (aff.original || '').trim();
+            if (!text) {
+                text = [aff.orgdiv2, aff.orgdiv1, aff.orgname, aff.city, aff.state, aff.countryName].filter(Boolean).join(', ');
+            }
+            const countryName = (aff.countryName || '').trim();
+            if (countryName && text && !text.toLowerCase().endsWith(countryName.toLowerCase())) {
+                text += ', ' + countryName;
+            }
+            return `<div><sup>${idx + 1}</sup> ${this._escapeHtml(text || '—')}</div>`;
+        }).join('');
+
+        previewEl.innerHTML = `
+            <div class="aff-preview-byline">${authorHtmlParts.join(', ') || `<span class="text-muted">${this._escapeHtml(window.WIZARD_I18N.affNoAuthors)}</span>`}</div>
+            <div class="aff-preview-list">${affLinesHtml || `<span class="text-muted">${this._escapeHtml(window.WIZARD_I18N.affNoAffiliations)}</span>`}</div>
+        `;
+    }
+
+    _buildCountrySelectOptions(selectedCode, selectedName) {
+        const countries = this.affiliationsCountries || {};
+        let html = `<option value="">${this._escapeHtml(window.WIZARD_I18N.affCountryNone)}</option>`;
+        let foundSelected = !selectedCode;
+        Object.keys(countries).forEach(code => {
+            const name = countries[code];
+            const isSelected = selectedCode && code.toUpperCase() === selectedCode.toUpperCase();
+            if (isSelected) foundSelected = true;
+            html += `<option value="${this._escapeHtml(code)}" data-name="${this._escapeHtml(name)}" ${isSelected ? 'selected' : ''}>${this._escapeHtml(name)} (${this._escapeHtml(code)})</option>`;
+        });
+        if (selectedCode && !foundSelected) {
+            const fallbackLabel = selectedName ? `${selectedName} (${selectedCode})` : selectedCode;
+            html += `<option value="${this._escapeHtml(selectedCode)}" data-name="${this._escapeHtml(selectedName || selectedCode)}" selected>${this._escapeHtml(fallbackLabel)}</option>`;
+        }
+        return html;
+    }
+
+    _renderAffiliationsStep() {
+        if (!this.affiliationsState) return;
+        const catalogEl = document.getElementById('affiliationsCatalog');
+        const authorsEl = document.getElementById('authorsAffiliationsList');
+        if (!catalogEl || !authorsEl) return;
+
+        const affs = this.affiliationsState.affiliations;
+        const usageCounts = this._getAffiliationUsageCounts();
+
+        // Mostrar botón de separar por ';' si alguna filiación tiene ';' o saltos de línea
+        const hasSplittable = affs.some(a => /[;\n]/.test(a.original || ''));
+        $('#split-affiliations-btn').toggle(hasSplittable);
+
+        // 1. Renderizar catálogo de filiaciones
+        if (affs.length === 0) {
+            catalogEl.innerHTML = `<div class="alert alert-light border small text-muted mb-0">${this._escapeHtml(window.WIZARD_I18N.affNoAffiliations)}</div>`;
+        } else {
+            catalogEl.innerHTML = affs.map((aff, index) => {
+                const count = usageCounts[aff.id] || 0;
+                const hasScieloData = Boolean(aff.orgname || aff.orgdiv1 || aff.orgdiv2 || aff.city || aff.state);
+                const scieloOpen = this._affExpandedScielo[aff.id] !== undefined ? this._affExpandedScielo[aff.id] : hasScieloData;
+                const usageBadge = count > 0
+                    ? `<span class="badge bg-info text-dark">${count} ${this._escapeHtml(window.WIZARD_I18N.affAuthorsCount)}</span>`
+                    : `<span class="badge bg-warning text-dark">${this._escapeHtml(window.WIZARD_I18N.affUnassigned)}</span>`;
+
+                return `
+                <div class="aff-card" data-aff-index="${index}" data-aff-id="${this._escapeHtml(aff.id)}">
+                    <div class="aff-card-header">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="aff-number-badge">${index + 1}</span>
+                            ${usageBadge}
+                        </div>
+                        <div class="d-flex align-items-center gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-secondary aff-move-up" title="${this._escapeHtml(window.WIZARD_I18N.affMoveUp)}" ${index === 0 ? 'disabled' : ''}>
+                                <i class="fa-solid fa-arrow-up"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary aff-move-down" title="${this._escapeHtml(window.WIZARD_I18N.affMoveDown)}" ${index === affs.length - 1 ? 'disabled' : ''}>
+                                <i class="fa-solid fa-arrow-down"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger aff-delete-btn" title="${this._escapeHtml(window.WIZARD_I18N.affDelete)}">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="p-2">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-8">
+                                <label class="form-label small mb-1">${this._escapeHtml(window.WIZARD_I18N.affOriginalLabel)}</label>
+                                <input type="text" class="form-control form-control-sm aff-input-original" data-field="original" value="${this._escapeHtml(aff.original)}" placeholder="${this._escapeHtml(window.WIZARD_I18N.affOriginalPlaceholder)}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small mb-1">${this._escapeHtml(window.WIZARD_I18N.affCountryLabel)}</label>
+                                <select class="form-select form-select-sm aff-select-country">
+                                    ${this._buildCountrySelectOptions(aff.countryCode, aff.countryName)}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="mt-2">
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none aff-toggle-scielo">
+                                <i class="fa-solid ${scieloOpen ? 'fa-chevron-down' : 'fa-chevron-right'} me-1"></i>
+                                ${this._escapeHtml(window.WIZARD_I18N.affScieloToggle)}
+                            </button>
+                        </div>
+                        <div class="aff-scielo-box" style="display: ${scieloOpen ? 'block' : 'none'};">
+                            <div class="row g-2">
+                                <div class="col-md-6">
+                                    <label class="form-label small mb-1">${this._escapeHtml(window.WIZARD_I18N.affOrgname)}</label>
+                                    <input type="text" class="form-control form-control-sm aff-field-input" data-field="orgname" value="${this._escapeHtml(aff.orgname)}">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small mb-1">${this._escapeHtml(window.WIZARD_I18N.affOrgdiv1)}</label>
+                                    <input type="text" class="form-control form-control-sm aff-field-input" data-field="orgdiv1" value="${this._escapeHtml(aff.orgdiv1)}">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small mb-1">${this._escapeHtml(window.WIZARD_I18N.affOrgdiv2)}</label>
+                                    <input type="text" class="form-control form-control-sm aff-field-input" data-field="orgdiv2" value="${this._escapeHtml(aff.orgdiv2)}">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small mb-1">${this._escapeHtml(window.WIZARD_I18N.affCity)}</label>
+                                    <input type="text" class="form-control form-control-sm aff-field-input" data-field="city" value="${this._escapeHtml(aff.city)}">
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small mb-1">${this._escapeHtml(window.WIZARD_I18N.affState)}</label>
+                                    <input type="text" class="form-control form-control-sm aff-field-input" data-field="state" value="${this._escapeHtml(aff.state)}">
+                                </div>
+                            </div>
+                            <div class="mt-2 text-end">
+                                <button type="button" class="btn btn-sm btn-outline-secondary aff-compose-original-btn">
+                                    <i class="fa-solid fa-wand-magic-sparkles me-1"></i> ${this._escapeHtml(window.WIZARD_I18N.affComposeOriginal)}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        // 2. Renderizar matriz de autores
+        if (this.affiliationsAuthors.length === 0) {
+            authorsEl.innerHTML = `<div class="alert alert-warning small mb-0">${this._escapeHtml(window.WIZARD_I18N.affNoAuthors)}</div>`;
+        } else {
+            const correspSet = new Set(this.affiliationsState.correspondingAuthorIds || []);
+            authorsEl.innerHTML = this.affiliationsAuthors.map(author => {
+                const aid = String(author.id);
+                const fullName = `${author.givenName || ''} ${author.familyName || ''}`.trim();
+                const assigned = this.affiliationsState.authorMap[aid] || [];
+                const isCorresp = correspSet.has(aid);
+                const correspNote = (this.affiliationsState.correspNotes && this.affiliationsState.correspNotes[aid]) || '';
+
+                const chipsHtml = affs.map((aff, idx) => {
+                    const isActive = assigned.includes(aff.id);
+                    const tooltip = aff.original || aff.orgname || `#${idx + 1}`;
+                    return `<button type="button" class="aff-chip ${isActive ? 'active' : ''}" data-author-id="${this._escapeHtml(aid)}" data-aff-id="${this._escapeHtml(aff.id)}" title="${this._escapeHtml(tooltip)}">
+                        <span>${idx + 1}</span>
+                    </button>`;
+                }).join('');
+
+                return `
+                <div class="aff-author-card ${isCorresp ? 'is-corresponding' : ''}" data-author-id="${this._escapeHtml(aid)}">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <strong>${this._escapeHtml(fullName)}</strong>
+                            ${author.email ? `<span class="text-muted small ms-2">&lt;${this._escapeHtml(author.email)}&gt;</span>` : ''}
+                            ${author.isPrimaryContact ? `<span class="badge bg-secondary ms-2">${this._escapeHtml(window.WIZARD_I18N.affPrimaryOjs)}</span>` : ''}
+                            ${author.ojsAffiliation ? `<div class="text-muted" style="font-size:0.78rem;">${this._escapeHtml(window.WIZARD_I18N.affOjsOriginalHint)} ${this._escapeHtml(author.ojsAffiliation)}</div>` : ''}
+                        </div>
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input aff-corresp-toggle" type="checkbox" id="corresp-author-${this._escapeHtml(aid)}" data-author-id="${this._escapeHtml(aid)}" ${isCorresp ? 'checked' : ''}>
+                            <label class="form-check-label small fw-semibold" for="corresp-author-${this._escapeHtml(aid)}">${this._escapeHtml(window.WIZARD_I18N.affCorresponding)}</label>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                        ${chipsHtml || `<span class="text-muted small">${this._escapeHtml(window.WIZARD_I18N.affNoAffiliations)}</span>`}
+                    </div>
+                    ${isCorresp ? `
+                    <div class="mt-2">
+                        <input type="text" class="form-control form-control-sm aff-corresp-note-input" data-author-id="${this._escapeHtml(aid)}" value="${this._escapeHtml(correspNote)}" placeholder="${this._escapeHtml(window.WIZARD_I18N.affCorrespNotePlaceholder)}">
+                    </div>` : ''}
+                </div>`;
+            }).join('');
+        }
+
+        // 3. Vincular eventos del catálogo y matriz
+        this._bindAffiliationsCardEvents();
+        this._renderAffiliationsPreview();
+    }
+
+    _bindAffiliationsCardEvents() {
+        const self = this;
+        const affs = this.affiliationsState.affiliations;
+
+        $('#affiliationsCatalog .aff-input-original, #affiliationsCatalog .aff-field-input').on('input', function () {
+            const idx = parseInt($(this).closest('.aff-card').data('aff-index'), 10);
+            const field = $(this).data('field');
+            if (!isNaN(idx) && affs[idx] && field) {
+                affs[idx][field] = $(this).val();
+                self.setAffiliationsDirty(true);
+                self._renderAffiliationsPreview();
+                if (field === 'original') {
+                    const hasSplittable = affs.some(a => /[;\n]/.test(a.original || ''));
+                    $('#split-affiliations-btn').toggle(hasSplittable);
+                }
+            }
+        });
+
+        $('#affiliationsCatalog .aff-select-country').on('change', function () {
+            const idx = parseInt($(this).closest('.aff-card').data('aff-index'), 10);
+            if (!isNaN(idx) && affs[idx]) {
+                const code = $(this).val() || '';
+                const selectedOpt = this.options[this.selectedIndex];
+                const name = code && selectedOpt ? (selectedOpt.getAttribute('data-name') || '') : '';
+                affs[idx].countryCode = code;
+                affs[idx].countryName = name;
+                self.setAffiliationsDirty(true);
+                self._renderAffiliationsPreview();
+            }
+        });
+
+        $('#affiliationsCatalog .aff-toggle-scielo').on('click', function () {
+            const card = $(this).closest('.aff-card');
+            const affId = String(card.data('aff-id'));
+            const box = card.find('.aff-scielo-box');
+            const isVisible = box.is(':visible');
+            box.toggle(!isVisible);
+            self._affExpandedScielo[affId] = !isVisible;
+            $(this).find('i').toggleClass('fa-chevron-down', !isVisible).toggleClass('fa-chevron-right', isVisible);
+        });
+
+        $('#affiliationsCatalog .aff-compose-original-btn').on('click', function () {
+            const card = $(this).closest('.aff-card');
+            const idx = parseInt(card.data('aff-index'), 10);
+            if (isNaN(idx) || !affs[idx]) return;
+            const a = affs[idx];
+            const composed = [a.orgdiv2, a.orgdiv1, a.orgname, a.city, a.state, a.countryName]
+                .map(s => String(s || '').trim())
+                .filter(Boolean)
+                .join(', ');
+            if (composed) {
+                a.original = composed;
+                card.find('.aff-input-original').val(composed);
+                self.setAffiliationsDirty(true);
+                self._renderAffiliationsPreview();
+            }
+        });
+
+        $('#affiliationsCatalog .aff-move-up').on('click', function () {
+            const idx = parseInt($(this).closest('.aff-card').data('aff-index'), 10);
+            if (idx > 0 && affs[idx]) {
+                const tmp = affs[idx - 1];
+                affs[idx - 1] = affs[idx];
+                affs[idx] = tmp;
+                self._reorderAuthorMapsByCatalog();
+                self.setAffiliationsDirty(true);
+                self._renderAffiliationsStep();
+            }
+        });
+
+        $('#affiliationsCatalog .aff-move-down').on('click', function () {
+            const idx = parseInt($(this).closest('.aff-card').data('aff-index'), 10);
+            if (idx >= 0 && idx < affs.length - 1) {
+                const tmp = affs[idx + 1];
+                affs[idx + 1] = affs[idx];
+                affs[idx] = tmp;
+                self._reorderAuthorMapsByCatalog();
+                self.setAffiliationsDirty(true);
+                self._renderAffiliationsStep();
+            }
+        });
+
+        $('#affiliationsCatalog .aff-delete-btn').on('click', function () {
+            const card = $(this).closest('.aff-card');
+            const idx = parseInt(card.data('aff-index'), 10);
+            if (isNaN(idx) || !affs[idx]) return;
+            const affId = affs[idx].id;
+            const counts = self._getAffiliationUsageCounts();
+            if ((counts[affId] || 0) > 0 && !confirm(window.WIZARD_I18N.affDeleteConfirm)) {
+                return;
+            }
+            affs.splice(idx, 1);
+            Object.keys(self.affiliationsState.authorMap).forEach(aid => {
+                self.affiliationsState.authorMap[aid] = (self.affiliationsState.authorMap[aid] || []).filter(id => id !== affId);
+            });
+            delete self._affExpandedScielo[affId];
+            self.setAffiliationsDirty(true);
+            self._renderAffiliationsStep();
+        });
+
+        $('#authorsAffiliationsList .aff-chip').on('click', function () {
+            const aid = String($(this).data('author-id'));
+            const affId = String($(this).data('aff-id'));
+            const list = self.affiliationsState.authorMap[aid] || [];
+            const pos = list.indexOf(affId);
+            if (pos >= 0) {
+                list.splice(pos, 1);
+            } else {
+                list.push(affId);
+            }
+            // Mantener los chips asignados ordenados según el orden del catálogo
+            const orderIndex = {};
+            affs.forEach((a, i) => { orderIndex[a.id] = i; });
+            list.sort((a, b) => (orderIndex[a] ?? 9999) - (orderIndex[b] ?? 9999));
+            self.affiliationsState.authorMap[aid] = list;
+            self.setAffiliationsDirty(true);
+            self._renderAffiliationsStep();
+        });
+
+        $('#authorsAffiliationsList .aff-corresp-toggle').on('change', function () {
+            const aid = String($(this).data('author-id'));
+            const checked = $(this).is(':checked');
+            let list = self.affiliationsState.correspondingAuthorIds || [];
+            if (checked) {
+                if (!list.includes(aid)) list.push(aid);
+            } else {
+                list = list.filter(id => id !== aid);
+            }
+            self.affiliationsState.correspondingAuthorIds = list;
+            self.setAffiliationsDirty(true);
+            self._renderAffiliationsStep();
+        });
+
+        $('#authorsAffiliationsList .aff-corresp-note-input').on('input', function () {
+            const aid = String($(this).data('author-id'));
+            self.affiliationsState.correspNotes[aid] = $(this).val();
+            self.setAffiliationsDirty(true);
+        });
+    }
+
+    _reorderAuthorMapsByCatalog() {
+        const orderIndex = {};
+        (this.affiliationsState.affiliations || []).forEach((a, i) => {
+            orderIndex[a.id] = i;
+        });
+        Object.keys(this.affiliationsState.authorMap || {}).forEach(aid => {
+            this.affiliationsState.authorMap[aid] = (this.affiliationsState.authorMap[aid] || [])
+                .slice()
+                .sort((a, b) => (orderIndex[a] ?? 9999) - (orderIndex[b] ?? 9999));
+        });
     }
 
 

@@ -634,3 +634,107 @@ legend {
   cursor: text;
   padding: 0 4px;
 }
+
+.header-step {
+  cursor: pointer;
+}
+
+/* Paso 1: Autores y filiaciones */
+.aff-preview-card {
+  border-color: #cbd5e1;
+  background-color: #f8fafc;
+}
+
+.aff-preview-byline {
+  font-size: 0.95rem;
+  font-weight: 500;
+  margin-bottom: 0.4rem;
+}
+
+.aff-preview-list {
+  font-size: 0.85rem;
+  color: #444;
+  line-height: 1.45;
+}
+
+.aff-card {
+  border: 1px solid #d7dee6;
+  border-radius: 6px;
+  margin-bottom: 0.65rem;
+  background: #fff;
+}
+
+.aff-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0.4rem 0.65rem;
+  background: #f5f7f9;
+  border-bottom: 1px solid #e5e9ef;
+  border-radius: 6px 6px 0 0;
+}
+
+.aff-number-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: #007F9D;
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.aff-scielo-box {
+  background: #f9fbfc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 4px;
+  padding: 0.55rem 0.7rem;
+  margin-top: 0.5rem;
+}
+
+.aff-author-card {
+  border: 1px solid #dce3ea;
+  border-radius: 6px;
+  padding: 0.6rem 0.75rem;
+  margin-bottom: 0.5rem;
+  background: #fff;
+}
+
+.aff-author-card.is-corresponding {
+  border-left: 4px solid #8D1300;
+}
+
+.aff-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 16px;
+  border: 1px solid #007F9D;
+  background: #fff;
+  color: #007F9D;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.15s ease;
+}
+
+.aff-chip:hover {
+  background: #e6f4f8;
+}
+
+.aff-chip.active {
+  background: #007F9D;
+  color: #fff;
+}
+
+.aff-chip-order {
+  font-size: 0.72rem;
+  opacity: 0.85;
+}
