@@ -155,7 +155,7 @@ class WizardHandler extends Handler
                 return;
             case 'affiliations':
                 header('Content-Type: application/json; charset=UTF-8');
-                echo json_encode($this->engine->getAffiliationsPayload(), JSON_UNESCAPED_UNICODE);
+                echo json_encode($this->engine->getAffiliationsPayload(), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
                 return;
             case 'save_affiliations':
                 header('Content-Type: application/json; charset=UTF-8');
@@ -168,7 +168,7 @@ class WizardHandler extends Handler
                 }
                 $syncOjs = !empty($request->getUserVar('syncOjs'));
                 $result = $this->engine->saveAffiliations($decoded, $syncOjs);
-                echo json_encode($result, JSON_UNESCAPED_UNICODE);
+                echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
                 return;
             case 'start':
                 if (!empty($opts = $request->getUserVar('opts'))) {

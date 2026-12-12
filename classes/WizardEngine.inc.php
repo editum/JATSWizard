@@ -485,6 +485,61 @@ class WizardEngine
     {
         $workdir = $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'];
         
+        $wizardI18nKeys = [
+            'confirmUnvalidated',
+            'confirmCancel',
+            'noFieldsToAdd',
+            'figureNoTitle',
+            'noTitleSuffix',
+            'untitled',
+            'deleteRef',
+            'newAuthorAdded',
+            'insertAfter',
+            'insertBefore',
+            'deleteReference',
+            'addAuthor',
+            'addField',
+            'copyToClipboard',
+            'copied',
+            'saveSuccess',
+            'errorLoading',
+            'syncOjsConfirm',
+            'syncOjsSuccess',
+            'affSaveSuccess',
+            'affSaveError',
+            'affOriginalLabel',
+            'affOriginalPlaceholder',
+            'affCountryLabel',
+            'affCountryNone',
+            'affScieloToggle',
+            'affOrgname',
+            'affOrgdiv1',
+            'affOrgdiv2',
+            'affCity',
+            'affState',
+            'affComposeOriginal',
+            'affUnassigned',
+            'affAuthorsCount',
+            'affNoAffiliations',
+            'affNoAuthors',
+            'affCorresponding',
+            'affPrimaryOjs',
+            'affCorrespNotePlaceholder',
+            'affMoveUp',
+            'affMoveDown',
+            'affDelete',
+            'affDeleteConfirm',
+            'affOjsOriginalHint',
+        ];
+        $wizardI18n = [];
+        foreach ($wizardI18nKeys as $i18nKey) {
+            $wizardI18n[$i18nKey] = __('plugins.generic.jatsWizard.wizard.' . $i18nKey);
+        }
+        $wizardI18nJson = json_encode(
+            $wizardI18n,
+            JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
+        );
+
         $templateMgr = TemplateManager::getManager($this->request);
         $templateMgr->assign([
             'markedDataName' => $this->getMarkedData('name'),
@@ -492,7 +547,8 @@ class WizardEngine
             'engineBaseUrl' => $_SESSION['jatsWizardStates'][$this->wizardToken]['engineBaseUrl'],
             'assetsUrl' => JATSWIZARD_ASSETS_URL,
             'hasCitations' => !empty($citations),
-            'errorMsg' => $GLOBALS['JATS_ERROR'] ?? null
+            'errorMsg' => $GLOBALS['JATS_ERROR'] ?? null,
+            'wizardI18nJson' => $wizardI18nJson !== false ? $wizardI18nJson : '{}',
         ]);
         
         if (!file_exists($workdir . '/article.xml')) {

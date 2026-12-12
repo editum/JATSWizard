@@ -199,51 +199,7 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
     <script>
-        window.WIZARD_I18N = {
-            confirmUnvalidated: '{translate key="plugins.generic.jatsWizard.wizard.confirmUnvalidated" escape="javascript"}',
-            confirmCancel: '{translate key="plugins.generic.jatsWizard.wizard.confirmCancel" escape="javascript"}',
-            noFieldsToAdd: '{translate key="plugins.generic.jatsWizard.wizard.noFieldsToAdd" escape="javascript"}',
-            figureNoTitle: '{translate key="plugins.generic.jatsWizard.wizard.figureNoTitle" escape="javascript"}',
-            noTitleSuffix: '{translate key="plugins.generic.jatsWizard.wizard.noTitleSuffix" escape="javascript"}',
-            untitled: '{translate key="plugins.generic.jatsWizard.wizard.untitled" escape="javascript"}',
-            deleteRef: '{translate key="plugins.generic.jatsWizard.wizard.deleteRef" escape="javascript"}',
-            newAuthorAdded: '{translate key="plugins.generic.jatsWizard.wizard.newAuthorAdded" escape="javascript"}',
-            insertAfter: '{translate key="plugins.generic.jatsWizard.wizard.insertAfter" escape="javascript"}',
-            insertBefore: '{translate key="plugins.generic.jatsWizard.wizard.insertBefore" escape="javascript"}',
-            deleteReference: '{translate key="plugins.generic.jatsWizard.wizard.deleteReference" escape="javascript"}',
-            addAuthor: '{translate key="plugins.generic.jatsWizard.wizard.addAuthor" escape="javascript"}',
-            addField: '{translate key="plugins.generic.jatsWizard.wizard.addField" escape="javascript"}',
-            copyToClipboard: '{translate key="plugins.generic.jatsWizard.wizard.copyToClipboard" escape="javascript"}',
-            copied: '{translate key="plugins.generic.jatsWizard.wizard.copied" escape="javascript"}',
-            saveSuccess: '{translate key="plugins.generic.jatsWizard.wizard.saveSuccess" escape="javascript"}',
-            syncOjsConfirm: '{translate key="plugins.generic.jatsWizard.wizard.syncOjsConfirm" escape="javascript"}',
-            syncOjsSuccess: '{translate key="plugins.generic.jatsWizard.wizard.syncOjsSuccess" escape="javascript"}',
-            affSaveSuccess: '{translate key="plugins.generic.jatsWizard.wizard.affSaveSuccess" escape="javascript"}',
-            affSaveError: '{translate key="plugins.generic.jatsWizard.wizard.affSaveError" escape="javascript"}',
-            affOriginalLabel: '{translate key="plugins.generic.jatsWizard.wizard.affOriginalLabel" escape="javascript"}',
-            affOriginalPlaceholder: '{translate key="plugins.generic.jatsWizard.wizard.affOriginalPlaceholder" escape="javascript"}',
-            affCountryLabel: '{translate key="plugins.generic.jatsWizard.wizard.affCountryLabel" escape="javascript"}',
-            affCountryNone: '{translate key="plugins.generic.jatsWizard.wizard.affCountryNone" escape="javascript"}',
-            affScieloToggle: '{translate key="plugins.generic.jatsWizard.wizard.affScieloToggle" escape="javascript"}',
-            affOrgname: '{translate key="plugins.generic.jatsWizard.wizard.affOrgname" escape="javascript"}',
-            affOrgdiv1: '{translate key="plugins.generic.jatsWizard.wizard.affOrgdiv1" escape="javascript"}',
-            affOrgdiv2: '{translate key="plugins.generic.jatsWizard.wizard.affOrgdiv2" escape="javascript"}',
-            affCity: '{translate key="plugins.generic.jatsWizard.wizard.affCity" escape="javascript"}',
-            affState: '{translate key="plugins.generic.jatsWizard.wizard.affState" escape="javascript"}',
-            affComposeOriginal: '{translate key="plugins.generic.jatsWizard.wizard.affComposeOriginal" escape="javascript"}',
-            affUnassigned: '{translate key="plugins.generic.jatsWizard.wizard.affUnassigned" escape="javascript"}',
-            affAuthorsCount: '{translate key="plugins.generic.jatsWizard.wizard.affAuthorsCount" escape="javascript"}',
-            affNoAffiliations: '{translate key="plugins.generic.jatsWizard.wizard.affNoAffiliations" escape="javascript"}',
-            affNoAuthors: '{translate key="plugins.generic.jatsWizard.wizard.affNoAuthors" escape="javascript"}',
-            affCorresponding: '{translate key="plugins.generic.jatsWizard.wizard.affCorresponding" escape="javascript"}',
-            affPrimaryOjs: '{translate key="plugins.generic.jatsWizard.wizard.affPrimaryOjs" escape="javascript"}',
-            affCorrespNotePlaceholder: '{translate key="plugins.generic.jatsWizard.wizard.affCorrespNotePlaceholder" escape="javascript"}',
-            affMoveUp: '{translate key="plugins.generic.jatsWizard.wizard.affMoveUp" escape="javascript"}',
-            affMoveDown: '{translate key="plugins.generic.jatsWizard.wizard.affMoveDown" escape="javascript"}',
-            affDelete: '{translate key="plugins.generic.jatsWizard.wizard.affDelete" escape="javascript"}',
-            affDeleteConfirm: '{translate key="plugins.generic.jatsWizard.wizard.affDeleteConfirm" escape="javascript"}',
-            affOjsOriginalHint: '{translate key="plugins.generic.jatsWizard.wizard.affOjsOriginalHint" escape="javascript"}'
-        };
+        window.WIZARD_I18N = {$wizardI18nJson|default:'{}'};
     </script>
     <script src="{$assetsUrl}/js/wizard.js?v={$smarty.const.JATSWIZARD_VERSION}"></script>
     <script>
@@ -254,7 +210,7 @@
                 await wizard.loadDocuments();
             } catch (error) {
                 console.error("Error loading documents:", error);
-                alert('{translate key="plugins.generic.jatsWizard.wizard.errorLoading" escape="javascript"}');
+                alert(window.WIZARD_I18N.errorLoading || 'Error loading documents');
                 return;
             }            
             window.wizard = wizard;
