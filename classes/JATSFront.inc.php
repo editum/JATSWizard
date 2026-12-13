@@ -580,6 +580,7 @@ class JATSFront extends DOMDocument
 		}
 
 		// Emitir nodos <aff> deduplicados directamente bajo <article-meta>
+		$isScielo = ($this->specificUse === 'scielo');
 		foreach ($activeAffs as $entry) {
 			$affItem = $entry['aff'];
 			$affEl = $this->createElement('aff');
@@ -594,38 +595,40 @@ class JATSFront extends DOMDocument
 				$affEl->appendChild($instOriginal);
 			}
 
-			if (($affItem['orgname'] ?? '') !== '') {
-				$instOrgname = $this->createElement('institution', $this->cleanOjsText($affItem['orgname']));
-				$instOrgname->setAttribute('content-type', 'orgname');
-				$affEl->appendChild($instOrgname);
-			}
-
-			if (($affItem['orgdiv1'] ?? '') !== '') {
-				$instOrgdiv1 = $this->createElement('institution', $this->cleanOjsText($affItem['orgdiv1']));
-				$instOrgdiv1->setAttribute('content-type', 'orgdiv1');
-				$affEl->appendChild($instOrgdiv1);
-			}
-
-			if (($affItem['orgdiv2'] ?? '') !== '') {
-				$instOrgdiv2 = $this->createElement('institution', $this->cleanOjsText($affItem['orgdiv2']));
-				$instOrgdiv2->setAttribute('content-type', 'orgdiv2');
-				$affEl->appendChild($instOrgdiv2);
-			}
-
-			$city = $affItem['city'] ?? '';
-			$state = $affItem['state'] ?? '';
-			if ($city !== '' || $state !== '') {
-				$addrLine = $this->createElement('addr-line');
-				$affEl->appendChild($addrLine);
-				if ($city !== '') {
-					$cityEl = $this->createElement('named-content', $this->cleanOjsText($city));
-					$cityEl->setAttribute('content-type', 'city');
-					$addrLine->appendChild($cityEl);
+			if ($isScielo) {
+				if (($affItem['orgname'] ?? '') !== '') {
+					$instOrgname = $this->createElement('institution', $this->cleanOjsText($affItem['orgname']));
+					$instOrgname->setAttribute('content-type', 'orgname');
+					$affEl->appendChild($instOrgname);
 				}
-				if ($state !== '') {
-					$stateEl = $this->createElement('named-content', $this->cleanOjsText($state));
-					$stateEl->setAttribute('content-type', 'state');
-					$addrLine->appendChild($stateEl);
+
+				if (($affItem['orgdiv1'] ?? '') !== '') {
+					$instOrgdiv1 = $this->createElement('institution', $this->cleanOjsText($affItem['orgdiv1']));
+					$instOrgdiv1->setAttribute('content-type', 'orgdiv1');
+					$affEl->appendChild($instOrgdiv1);
+				}
+
+				if (($affItem['orgdiv2'] ?? '') !== '') {
+					$instOrgdiv2 = $this->createElement('institution', $this->cleanOjsText($affItem['orgdiv2']));
+					$instOrgdiv2->setAttribute('content-type', 'orgdiv2');
+					$affEl->appendChild($instOrgdiv2);
+				}
+
+				$city = $affItem['city'] ?? '';
+				$state = $affItem['state'] ?? '';
+				if ($city !== '' || $state !== '') {
+					$addrLine = $this->createElement('addr-line');
+					$affEl->appendChild($addrLine);
+					if ($city !== '') {
+						$cityEl = $this->createElement('named-content', $this->cleanOjsText($city));
+						$cityEl->setAttribute('content-type', 'city');
+						$addrLine->appendChild($cityEl);
+					}
+					if ($state !== '') {
+						$stateEl = $this->createElement('named-content', $this->cleanOjsText($state));
+						$stateEl->setAttribute('content-type', 'state');
+						$addrLine->appendChild($stateEl);
+					}
 				}
 			}
 

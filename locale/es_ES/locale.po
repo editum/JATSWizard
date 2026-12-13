@@ -263,7 +263,7 @@ msgid "plugins.generic.jatsWizard.wizard.reviewAffiliations"
 msgstr "Autores y filiaciones"
 
 msgid "plugins.generic.jatsWizard.wizard.affiliationsDesc"
-msgstr "Gestiona el catálogo único de filiaciones (con desglose SciELO opcional), asígnalas a cada autor y marca uno o varios autores de correspondencia (*). Los cambios se guardan en la publicación de OJS y actualizan directamente la cabecera del XML-JATS."
+msgstr "Gestiona el catálogo único de filiaciones del artículo, asígnalas a cada autor y marca uno o varios autores de correspondencia (*). Los cambios se guardan en la publicación de OJS y actualizan directamente la cabecera del XML-JATS."
 
 msgid "plugins.generic.jatsWizard.wizard.affiliationsPreview"
 msgstr "Vista previa de firma y filiaciones"

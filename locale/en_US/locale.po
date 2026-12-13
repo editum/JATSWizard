@@ -264,7 +264,7 @@ msgid "plugins.generic.jatsWizard.wizard.reviewAffiliations"
 msgstr "Authors and affiliations"
 
 msgid "plugins.generic.jatsWizard.wizard.affiliationsDesc"
-msgstr "Manage the article's unique affiliation catalog (with optional SciELO breakdown), assign affiliations to each author, and mark one or more corresponding authors (*). Changes are persisted on the OJS publication and update the JATS XML header immediately."
+msgstr "Manage the article's unique affiliation catalog, assign affiliations to each author, and mark one or more corresponding authors (*). Changes are persisted on the OJS publication and update the JATS XML header immediately."
 
 msgid "plugins.generic.jatsWizard.wizard.affiliationsPreview"
 msgstr "Byline and affiliations preview"

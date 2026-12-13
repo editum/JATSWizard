@@ -184,6 +184,8 @@ class WizardEngine
             // Aplicar reglas SciELO
             $opts['automarkSetMixedCitations'] = true;
             $this->updateMarkedData(['specific-use' => 'scielo']);
+        } else {
+            $this->updateMarkedData(['specific-use' => null]);
         }
         $this->updateMarkedData(['opts' => $opts]);
     }
@@ -337,6 +339,27 @@ class WizardEngine
     }
 
     /**
+     * Indica si la sesión actual tiene activas las reglas SciELO (specific-use = scielo / sps-1.9).
+     *
+     * @return bool
+     */
+    public function isScieloEnabled()
+    {
+        $specificUse = $this->getMarkedData('specific-use');
+        if ($specificUse !== null) {
+            return $specificUse === 'scielo';
+        }
+
+        $xmlPath = $this->getXmlPath();
+        if ($xmlPath && file_exists($xmlPath)) {
+            $jats = new JATSFront(null, $xmlPath);
+            return $jats->specificUse === 'scielo';
+        }
+
+        return false;
+    }
+
+    /**
      * Devuelve los datos de autores de OJS, el catálogo de filiaciones actual (o autodetectado)
      * y el catálogo de países ISO para el paso de "Autores y filiaciones" del asistente.
      *
@@ -383,6 +406,7 @@ class WizardEngine
 
         return [
             'source' => $source,
+            'scieloEnabled' => $this->isScieloEnabled(),
             'primaryContactId' => $primaryIdStr,
             'submissionLocale' => $this->submission ? $this->submission->getLocale() : 'en_US',
             'authors' => $authorsPayload,

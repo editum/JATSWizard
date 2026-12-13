@@ -49,6 +49,7 @@ class Wizard {
         this.affiliationsState = null;
         this.affiliationsAuthors = [];
         this.affiliationsCountries = {};
+        this.scieloEnabled = false;
         this._affExpandedScielo = {};
         this._affNextTempId = 1;
         this.setDirty(false);
@@ -2242,6 +2243,7 @@ class Wizard {
     }
 
     _applyAffiliationsPayload(payload) {
+        this.scieloEnabled = Boolean(payload.scieloEnabled);
         this.affiliationsAuthors = Array.isArray(payload.authors) ? payload.authors : [];
         this.affiliationsCountries = (payload.countries && typeof payload.countries === 'object') ? payload.countries : {};
         const data = payload.data || {};
@@ -2484,38 +2486,7 @@ class Wizard {
                     ? `<span class="badge bg-info text-dark">${count} ${this._escapeHtml(window.WIZARD_I18N.affAuthorsCount)}</span>`
                     : `<span class="badge bg-warning text-dark">${this._escapeHtml(window.WIZARD_I18N.affUnassigned)}</span>`;
 
-                return `
-                <div class="aff-card" data-aff-index="${index}" data-aff-id="${this._escapeHtml(aff.id)}">
-                    <div class="aff-card-header">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="aff-number-badge">${index + 1}</span>
-                            ${usageBadge}
-                        </div>
-                        <div class="d-flex align-items-center gap-1">
-                            <button type="button" class="btn btn-sm btn-outline-secondary aff-move-up" title="${this._escapeHtml(window.WIZARD_I18N.affMoveUp)}" ${index === 0 ? 'disabled' : ''}>
-                                <i class="fa-solid fa-arrow-up"></i>
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary aff-move-down" title="${this._escapeHtml(window.WIZARD_I18N.affMoveDown)}" ${index === affs.length - 1 ? 'disabled' : ''}>
-                                <i class="fa-solid fa-arrow-down"></i>
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-danger aff-delete-btn" title="${this._escapeHtml(window.WIZARD_I18N.affDelete)}">
-                                <i class="fa-solid fa-trash"></i>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="p-2">
-                        <div class="row g-2 align-items-end">
-                            <div class="col-md-8">
-                                <label class="form-label small mb-1">${this._escapeHtml(window.WIZARD_I18N.affOriginalLabel)}</label>
-                                <input type="text" class="form-control form-control-sm aff-input-original" data-field="original" value="${this._escapeHtml(aff.original)}" placeholder="${this._escapeHtml(window.WIZARD_I18N.affOriginalPlaceholder)}">
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label small mb-1">${this._escapeHtml(window.WIZARD_I18N.affCountryLabel)}</label>
-                                <select class="form-select form-select-sm aff-select-country">
-                                    ${this._buildCountrySelectOptions(aff.countryCode, aff.countryName)}
-                                </select>
-                            </div>
-                        </div>
+                const scieloSectionHtml = this.scieloEnabled ? `
                         <div class="mt-2">
                             <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none aff-toggle-scielo">
                                 <i class="fa-solid ${scieloOpen ? 'fa-chevron-down' : 'fa-chevron-right'} me-1"></i>
@@ -2550,7 +2521,41 @@ class Wizard {
                                     <i class="fa-solid fa-wand-magic-sparkles me-1"></i> ${this._escapeHtml(window.WIZARD_I18N.affComposeOriginal)}
                                 </button>
                             </div>
+                        </div>` : '';
+
+                return `
+                <div class="aff-card" data-aff-index="${index}" data-aff-id="${this._escapeHtml(aff.id)}">
+                    <div class="aff-card-header">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="aff-number-badge">${index + 1}</span>
+                            ${usageBadge}
                         </div>
+                        <div class="d-flex align-items-center gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-secondary aff-move-up" title="${this._escapeHtml(window.WIZARD_I18N.affMoveUp)}" ${index === 0 ? 'disabled' : ''}>
+                                <i class="fa-solid fa-arrow-up"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary aff-move-down" title="${this._escapeHtml(window.WIZARD_I18N.affMoveDown)}" ${index === affs.length - 1 ? 'disabled' : ''}>
+                                <i class="fa-solid fa-arrow-down"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger aff-delete-btn" title="${this._escapeHtml(window.WIZARD_I18N.affDelete)}">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="p-2">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-8">
+                                <label class="form-label small mb-1">${this._escapeHtml(window.WIZARD_I18N.affOriginalLabel)}</label>
+                                <input type="text" class="form-control form-control-sm aff-input-original" data-field="original" value="${this._escapeHtml(aff.original)}" placeholder="${this._escapeHtml(window.WIZARD_I18N.affOriginalPlaceholder)}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small mb-1">${this._escapeHtml(window.WIZARD_I18N.affCountryLabel)}</label>
+                                <select class="form-select form-select-sm aff-select-country">
+                                    ${this._buildCountrySelectOptions(aff.countryCode, aff.countryName)}
+                                </select>
+                            </div>
+                        </div>
+                        ${scieloSectionHtml}
                     </div>
                 </div>`;
             }).join('');
