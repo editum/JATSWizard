@@ -325,9 +325,6 @@ msgstr "Ciudad (city)"
 msgid "plugins.generic.jatsWizard.wizard.affState"
 msgstr "Provincia / Estado (state)"
 
-msgid "plugins.generic.jatsWizard.wizard.affComposeOriginal"
-msgstr "Componer texto original desde desglose"
-
 msgid "plugins.generic.jatsWizard.wizard.affUnassigned"
 msgstr "Sin asignar (no se emitirá en el XML)"
 

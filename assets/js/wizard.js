@@ -2516,11 +2516,6 @@ class Wizard {
                                     <input type="text" class="form-control form-control-sm aff-field-input" data-field="state" value="${this._escapeHtml(aff.state)}">
                                 </div>
                             </div>
-                            <div class="mt-2 text-end">
-                                <button type="button" class="btn btn-sm btn-outline-secondary aff-compose-original-btn">
-                                    <i class="fa-solid fa-wand-magic-sparkles me-1"></i> ${this._escapeHtml(window.WIZARD_I18N.affComposeOriginal)}
-                                </button>
-                            </div>
                         </div>` : '';
 
                 return `
@@ -2650,23 +2645,6 @@ class Wizard {
             box.toggle(!isVisible);
             self._affExpandedScielo[affId] = !isVisible;
             $(this).find('i').toggleClass('fa-chevron-down', !isVisible).toggleClass('fa-chevron-right', isVisible);
-        });
-
-        $('#affiliationsCatalog .aff-compose-original-btn').on('click', function () {
-            const card = $(this).closest('.aff-card');
-            const idx = parseInt(card.data('aff-index'), 10);
-            if (isNaN(idx) || !affs[idx]) return;
-            const a = affs[idx];
-            const composed = [a.orgdiv2, a.orgdiv1, a.orgname, a.city, a.state, a.countryName]
-                .map(s => String(s || '').trim())
-                .filter(Boolean)
-                .join(', ');
-            if (composed) {
-                a.original = composed;
-                card.find('.aff-input-original').val(composed);
-                self.setAffiliationsDirty(true);
-                self._renderAffiliationsPreview();
-            }
         });
 
         $('#affiliationsCatalog .aff-move-up').on('click', function () {

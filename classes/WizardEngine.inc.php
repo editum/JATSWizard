@@ -541,7 +541,6 @@ class WizardEngine
             'affOrgdiv2',
             'affCity',
             'affState',
-            'affComposeOriginal',
             'affUnassigned',
             'affAuthorsCount',
             'affNoAffiliations',
