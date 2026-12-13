@@ -190,7 +190,6 @@ class Wizard {
         $('#referenceCards').html(this._generateReferenceForms(this.csl));
         $('#articleText').html(this._xmlToHTML(this.xml));
         this._setTooltipsListeners();
-        this._ensureCslShortcuts();
         this.loadCitations(this.csl);
     }
     _updateFiguresCounter() {
@@ -219,53 +218,6 @@ class Wizard {
         } else if (totalActive > 0) {
             header.innerHTML += ' <span class="titles-tag">Todos los elementos tienen título.</span>';
         }
-    }
-    _ensureCslShortcuts() {
-        let generated = false;
-        this.csl.forEach((item) => {
-            if (!item._shortcuts) {
-                item._shortcuts = this._generateShortcuts(item);
-                generated = true;
-            }
-            const existing = Array.isArray(item._citations)
-                ? item._citations
-                : (Array.isArray(item.citations) ? item.citations : []);
-            const merged = Array.from(new Set(item._shortcuts.concat(existing)));
-            if (!Array.isArray(item._citations) || item._citations.length !== merged.length) {
-                item._citations = merged;
-                generated = true;
-            }
-        });
-        if (generated) {
-            console.log('Shortcuts generados para CSL');
-            this.setDirty(true);
-        }
-    }
-    _generateShortcuts(cslItem) {
-        let shortcuts = [];
-        if (cslItem.issued) {
-            if (cslItem.author) {
-                if (cslItem.author.length == 1) {
-                    const author = cslItem.author[0].family;
-                    shortcuts.push(`${author} (${cslItem.issued})`);
-                    shortcuts.push(`${author}, (${cslItem.issued})`);
-                } else if (cslItem.author.length == 2) {
-                    const author1 = cslItem.author[0].family;
-                    const author2 = cslItem.author[1].family;
-                    shortcuts.push(`${author1} and ${author2} (${cslItem.issued})`);
-                    shortcuts.push(`${author1} y ${author2} (${cslItem.issued})`);
-                    shortcuts.push(`${author1} & ${author2} (${cslItem.issued})`);
-                } else if (cslItem.author.length > 2) {
-                    const author = cslItem.author[0].family;
-                    shortcuts.push(`${author} et al. (${cslItem.issued})`);
-                    shortcuts.push(`${author}, et al. (${cslItem.issued})`);
-                }
-            } else if (cslItem.title) {
-                shortcuts.push(`${cslItem.title} (${cslItem.issued})`);
-                shortcuts.push(`${cslItem.title}, ${cslItem.issued}`);
-            }
-        }
-        return shortcuts;
     }
     async loadDocuments() {
         this.xml = await $.ajax({ url: this.engineUrl + "&op=xml", method: 'GET' });
@@ -337,7 +289,7 @@ class Wizard {
                     let referenceContent = this.csl[index].note;
                     // find if xrefElement.textContent is in this.csl[index]._citations
 
-                    if (this.csl[index]._citations.includes(xrefElement.textContent)) {
+                    if (Array.isArray(this.csl[index]._citations) && this.csl[index]._citations.includes(xrefElement.textContent)) {
                         console.log(this.csl[index]._citations);
                         xrefElement.deletable = true;
                         xrefElement.cslIndex = index;
