@@ -86,7 +86,19 @@
             <div class="step" id="step0">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                     <h5 class="mb-0">{translate key="plugins.generic.jatsWizard.wizard.reviewAffiliations"}</h5>
-                    <div class="d-flex flex-wrap gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        {if $supportedLocales|@count > 0}
+                        <div class="d-flex align-items-center gap-1">
+                            <label class="small fw-semibold mb-0 text-nowrap" for="article-locale-select">
+                                <i class="fa-solid fa-language me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.articleLocale"}
+                            </label>
+                            <select class="form-select form-select-sm" style="width:auto;" id="article-locale-select">
+                                {foreach from=$supportedLocales key=locCode item=locName}
+                                    <option value="{$locCode|escape}" {if $locCode == $articleLocale}selected{/if}>{$locName|escape}</option>
+                                {/foreach}
+                            </select>
+                        </div>
+                        {/if}
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="split-affiliations-btn" style="display:none;">
                             <i class="fa-solid fa-scissors"></i> {translate key="plugins.generic.jatsWizard.wizard.splitSemicolon"}
                         </button>

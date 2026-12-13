@@ -170,6 +170,16 @@ class WizardHandler extends Handler
                 $result = $this->engine->saveAffiliations($decoded, $syncOjs);
                 echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
                 return;
+            case 'set_locale':
+                header('Content-Type: application/json; charset=UTF-8');
+                $locale = trim((string) $request->getUserVar('locale'));
+                $updatedLocale = $this->engine->setArticleLocale($locale);
+                echo json_encode([
+                    'status' => 'ok',
+                    'articleLocale' => $updatedLocale,
+                    'lang' => substr($updatedLocale, 0, 2),
+                ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+                return;
             case 'start':
                 if (!empty($opts = $request->getUserVar('opts'))) {
                     $this->engine->setOptions($request);
@@ -502,18 +512,28 @@ class WizardHandler extends Handler
         $submission = Services::get('submission')->get($submissionFile->getData('submissionId'));
         if ($extension === 'xml') {
             $specificUse = null;
+            $articleLocale = null;
+            $fallbackAffiliations = null;
             $markedDataPath = $basedir . '/src/marked_data.json';
             if (file_exists($markedDataPath)) {
                 $markedData = json_decode(file_get_contents($markedDataPath), true);
-                if (is_array($markedData) && !empty($markedData['specific-use'])) {
-                    $specificUse = $markedData['specific-use'];
+                if (is_array($markedData)) {
+                    if (!empty($markedData['specific-use'])) {
+                        $specificUse = $markedData['specific-use'];
+                    }
+                    if (!empty($markedData['articleLocale'])) {
+                        $articleLocale = (string) $markedData['articleLocale'];
+                    }
+                    if (!empty($markedData['jatsAffiliations'])) {
+                        $fallbackAffiliations = $markedData['jatsAffiliations'];
+                    }
                 }
             }
 
             // Regenerar el <front> y atributos de <article> con los metadatos actuales de OJS
             $jats = new JATSFront($specificUse, $articleXmlPath);
             if ($jats->article) {
-                $jats->setDocumentMeta($request, $submission);
+                $jats->setDocumentMeta($request, $submission, $fallbackAffiliations, $articleLocale);
                 $jats->save($articleXmlPath);
             }
         } else {
@@ -523,7 +543,9 @@ class WizardHandler extends Handler
             $articleNode = $jatsXML->getElementsByTagName('article')->item(0);
             if ($articleNode) {
                 $articleNode->setAttribute('article-type', 'research-article');
-                $articleNode->setAttribute('xml:lang', substr($submission->getLocale(), 0, 2));
+                if (trim((string) $articleNode->getAttribute('xml:lang')) === '') {
+                    $articleNode->setAttribute('xml:lang', substr($submission->getLocale(), 0, 2));
+                }
                 $jatsXML->save($articleXmlPath);
             }
         }

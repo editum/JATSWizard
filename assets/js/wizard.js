@@ -2226,6 +2226,30 @@ class Wizard {
             }
             await this.saveAffiliations(true);
         });
+
+        $('#article-locale-select').off('change').on('change', async (event) => {
+            const newLocale = $(event.currentTarget).val();
+            if (!newLocale) return;
+            showLoadingMask('Actualizando idioma del documento...');
+            try {
+                await $.ajax({
+                    url: this.engineUrl + '&op=set_locale',
+                    method: 'POST',
+                    dataType: 'json',
+                    data: { locale: newLocale }
+                });
+                this.xml = await $.ajax({ url: this.engineUrl + '&op=xml', method: 'GET' });
+                hideLoadingMask();
+                this._showAffiliationsFeedback('success', window.WIZARD_I18N.articleLocaleUpdated || 'Idioma del documento actualizado.');
+            } catch (error) {
+                hideLoadingMask();
+                let msg = error.message || error.statusText || 'Error desconocido.';
+                if (error.responseJSON && error.responseJSON.message) {
+                    msg = error.responseJSON.message;
+                }
+                this._showAffiliationsFeedback('danger', (window.WIZARD_I18N.articleLocaleError || 'Error al actualizar el idioma') + ': ' + msg);
+            }
+        });
     }
 
     async loadAffiliations() {

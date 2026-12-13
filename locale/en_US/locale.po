@@ -364,3 +364,18 @@ msgstr "OJS:"
 
 msgid "plugins.generic.jatsWizard.wizard.saveSuccess"
 msgstr "Markup saved successfully"
+
+msgid "plugins.generic.jatsWizard.start.articleLocale"
+msgstr "Document language (JATS xml:lang):"
+
+msgid "plugins.generic.jatsWizard.start.articleLocaleDesc"
+msgstr "Allows generating JATS XML in a different language from the OJS submission's primary locale (useful for multilingual articles)."
+
+msgid "plugins.generic.jatsWizard.wizard.articleLocale"
+msgstr "Document language:"
+
+msgid "plugins.generic.jatsWizard.wizard.articleLocaleUpdated"
+msgstr "Document language updated and JATS XML header regenerated."
+
+msgid "plugins.generic.jatsWizard.wizard.articleLocaleError"
+msgstr "Error updating document language"

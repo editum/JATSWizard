@@ -32,6 +32,19 @@
             <fieldset id="new-session">
                 <legend>{translate key="plugins.generic.jatsWizard.start.newSession"}</legend>
                 <div class="mb-2">
+                    {if $supportedLocales|@count > 0}
+                    <div class="mb-2 d-flex align-items-center gap-2 flex-wrap">
+                        <label class="form-label mb-0 fw-semibold" for="article-locale">
+                            <i class="fa-solid fa-language me-1"></i>{translate key="plugins.generic.jatsWizard.start.articleLocale"}
+                        </label>
+                        <select class="form-select form-select-sm" style="width:auto; min-width: 180px;" id="article-locale" name="article-locale">
+                            {foreach from=$supportedLocales key=locCode item=locName}
+                                <option value="{$locCode|escape}" {if $locCode == $articleLocale}selected{/if}>{$locName|escape} ({$locCode|escape})</option>
+                            {/foreach}
+                        </select>
+                        <small class="text-muted">{translate key="plugins.generic.jatsWizard.start.articleLocaleDesc"}</small>
+                    </div>
+                    {/if}
                     <div class="form-check" style="display:none">
                         <input class="form-check-input" type="checkbox" id="normalize" name="normalize" checked>
                         <label class="form-check-label" for="normalize">{translate key="plugins.generic.jatsWizard.start.normalize"}</label>

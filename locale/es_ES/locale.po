@@ -363,3 +363,18 @@ msgstr "OJS:"
 
 msgid "plugins.generic.jatsWizard.wizard.saveSuccess"
 msgstr "Marcado guardado correctamente"
+
+msgid "plugins.generic.jatsWizard.start.articleLocale"
+msgstr "Idioma del documento (JATS xml:lang):"
+
+msgid "plugins.generic.jatsWizard.start.articleLocaleDesc"
+msgstr "Permite generar un XML-JATS en un idioma distinto al idioma principal del envío en OJS (útil para artículos publicados en varios idiomas)."
+
+msgid "plugins.generic.jatsWizard.wizard.articleLocale"
+msgstr "Idioma del documento:"
+
+msgid "plugins.generic.jatsWizard.wizard.articleLocaleUpdated"
+msgstr "Idioma del documento actualizado y cabecera XML-JATS regenerada."
+
+msgid "plugins.generic.jatsWizard.wizard.articleLocaleError"
+msgstr "Error al actualizar el idioma del documento"

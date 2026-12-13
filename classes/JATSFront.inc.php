@@ -92,7 +92,29 @@ class JATSFront extends DOMDocument
 			}
 		}
 	}
-	public function ensureArticleAttributes($submission = null)
+	/**
+	 * Resuelve el locale efectivo del documento JATS (override de sesión o locale del envío).
+	 *
+	 * @param Submission|null $submission
+	 * @param string|null $targetLocale
+	 * @return string
+	 */
+	private function resolveTargetLocale($submission = null, $targetLocale = null)
+	{
+		$locale = trim((string) $targetLocale);
+		if ($locale !== '') {
+			return $locale;
+		}
+		if ($submission && method_exists($submission, 'getLocale')) {
+			$subLocale = trim((string) $submission->getLocale());
+			if ($subLocale !== '') {
+				return $subLocale;
+			}
+		}
+		return 'es_ES';
+	}
+
+	public function ensureArticleAttributes($submission = null, $targetLocale = null)
 	{
 		$this->article->setAttributeNS(
 			"http://www.w3.org/2000/xmlns/",
@@ -101,8 +123,9 @@ class JATSFront extends DOMDocument
 		);
 		foreach (self::ARTICLE_ATTRIBUTES as $key => $value)
 			$this->article->setAttribute($key, $value);
-		if ($submission) {
-			$this->article->setAttribute('xml:lang', substr($submission->getLocale(), 0, 2));
+		if ($submission || trim((string) $targetLocale) !== '') {
+			$effectiveLocale = $this->resolveTargetLocale($submission, $targetLocale);
+			$this->article->setAttribute('xml:lang', substr($effectiveLocale, 0, 2));
 		}
 
 		$this->article->setAttribute('article-type', 'research-article');
@@ -147,9 +170,12 @@ class JATSFront extends DOMDocument
 		return htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
 	}
 
-	public function setDocumentMeta(Request $request, Submission $submission, $fallbackAffiliations = null)
+	public function setDocumentMeta(Request $request, Submission $submission, $fallbackAffiliations = null, $targetLocale = null)
 	{
-		$this->ensureArticleAttributes($submission);
+		$effectiveLocale = $this->resolveTargetLocale($submission, $targetLocale);
+		$effectiveLang = substr($effectiveLocale, 0, 2);
+
+		$this->ensureArticleAttributes($submission, $effectiveLocale);
 		$journal = $request->getJournal();
 		$site = $request->getSite();
 
@@ -174,18 +200,23 @@ class JATSFront extends DOMDocument
 		/** @var JournalDAO $journalDao */
 		$sectionDao = DAORegistry::getDAO('SectionDAO');
 		/** @var SectionDAO $sectionDao */
-		//$journal = $journalDao->getById($journalId);
-		$journalName = $journal->getLocalizedName();
-		$journalAbbreviation = $journal->getLocalizedData("abbreviation");
+		$journalName = trim((string) $journal->getName($effectiveLocale));
+		if ($journalName === '') {
+			$journalName = (string) $journal->getLocalizedName();
+		}
+		$journalAbbreviation = trim((string) $journal->getData("abbreviation", $effectiveLocale));
+		if ($journalAbbreviation === '') {
+			$journalAbbreviation = (string) $journal->getLocalizedData("abbreviation");
+		}
 
 		$journalTitle = $this->createElement("journal-title", $this->cleanOjsText($journalName));
-		$journalTitle->setAttribute('xml:lang', substr($submission->getLocale(), 0, 2));
+		$journalTitle->setAttribute('xml:lang', $effectiveLang);
 		$journaltitleGroup->appendChild($journalTitle);
 
-		foreach ($journal->getName(null) as $locale => $name) {
-			if ($locale == $submission->getLocale())
+		foreach ((array) $journal->getName(null) as $locale => $name) {
+			if ($locale == $effectiveLocale)
 				continue;
-			if (trim($name) === '')
+			if (trim((string) $name) === '')
 				continue;
 			$journaltranstitleGroup = $this->createElement("trans-title-group");
 			$journaltranstitleGroup->setAttribute("xml:lang", substr($locale, 0, 2));
@@ -224,8 +255,12 @@ class JATSFront extends DOMDocument
 				$articleCategories = $this->createElement('article-categories');
 				$articleMeta->appendChild($articleCategories);
 
+				$categoryTitle = trim((string) $categories[0]->getData('title', $effectiveLocale));
+				if ($categoryTitle === '') {
+					$categoryTitle = (string) $categories[0]->getLocalizedData('title');
+				}
 				$subjGroup = $this->createElement('subj-group');
-				$subjGroup->appendChild($this->createElement('subject', $categories[0]->getLocalizedData('title')));
+				$subjGroup->appendChild($this->createElement('subject', $this->cleanOjsText($categoryTitle)));
 				$subjGroup->setAttribute('subj-group-type', 'heading');
 				$articleCategories->appendChild($subjGroup);
 			} else {
@@ -234,8 +269,12 @@ class JATSFront extends DOMDocument
 					$articleCategories = $this->createElement('article-categories');
 					$articleMeta->appendChild($articleCategories);
 
+					$sectionTitle = trim((string) $section->getTitle($effectiveLocale));
+					if ($sectionTitle === '') {
+						$sectionTitle = (string) $section->getLocalizedTitle();
+					}
 					$subjGroup = $this->createElement('subj-group');
-					$subjGroup->appendChild($this->createElement('subject', $section->getLocalizedTitle()));
+					$subjGroup->appendChild($this->createElement('subject', $this->cleanOjsText($sectionTitle)));
 					$subjGroup->setAttribute('subj-group-type', 'heading');
 					$articleCategories->appendChild($subjGroup);
 				}
@@ -250,17 +289,26 @@ class JATSFront extends DOMDocument
 		$titleGroup = $this->createElement("title-group");
 		$articleMeta->appendChild($titleGroup);
 
-		$articleTitle = $this->createElement("article-title", $this->cleanOjsText($submission->getLocalizedTitle()));
+		$mainTitle = trim((string) $submission->getTitle($effectiveLocale));
+		$mainSubtitle = trim((string) $submission->getSubtitle($effectiveLocale));
+		if ($mainTitle === '') {
+			$mainTitle = (string) $submission->getLocalizedTitle();
+			if ($mainSubtitle === '') {
+				$mainSubtitle = trim((string) $submission->getLocalizedSubtitle());
+			}
+		}
+
+		$articleTitle = $this->createElement("article-title", $this->cleanOjsText($mainTitle));
 		$titleGroup->appendChild($articleTitle);
 
-		if ($submission->getLocalizedSubtitle()) {
-			$subtitle = $this->createElement("subtitle", $this->cleanOjsText($submission->getLocalizedSubtitle()));
+		if ($mainSubtitle !== '') {
+			$subtitle = $this->createElement("subtitle", $this->cleanOjsText($mainSubtitle));
 			$titleGroup->appendChild($subtitle);
 		}
-		foreach ($submission->getTitle(null) as $locale => $title) {
-			if ($locale == $submission->getLocale())
+		foreach ((array) $submission->getTitle(null) as $locale => $title) {
+			if ($locale == $effectiveLocale)
 				continue;
-			if (trim($title) === '')
+			if (trim((string) $title) === '')
 				continue;
 			$transtitleGroup = $this->createElement("trans-title-group");
 			$transtitleGroup->setAttribute("xml:lang", substr($locale, 0, 2));
@@ -283,7 +331,7 @@ class JATSFront extends DOMDocument
 				$submission->getAuthors(),
 				$article ? $article->getData('primaryContactId') : null,
 				$savedAffiliations,
-				$submission->getLocale()
+				$effectiveLocale
 			);
 		}
 
@@ -363,14 +411,17 @@ class JATSFront extends DOMDocument
 		$license = $this->createElement("license");
 		$license->setAttribute("license-type", "open-access");
 		$license->setAttribute("xlink:href", "https://creativecommons.org/licenses/by/4.0/");
-		$license->setAttribute("xml:lang", substr($submission->getLocale(), 0, 2));
+		$license->setAttribute("xml:lang", $effectiveLang);
 		$permissions->appendChild($license);
-		$licensep = $this->createElement("license-p", "Este es un artículo publicado en acceso abierto bajo una licencia Creative Commons");
+		$licenseText = ($effectiveLang === 'en')
+			? "This is an open-access article distributed under the terms of the Creative Commons Attribution License."
+			: "Este es un artículo publicado en acceso abierto bajo una licencia Creative Commons";
+		$licensep = $this->createElement("license-p", $licenseText);
 		$license->appendChild($licensep);
 
 
 		if ($issue) {
-			$coverImage = $issue->getCoverImage($submission->getLocale());
+			$coverImage = $issue->getCoverImage($effectiveLocale);
 			if (empty($coverImage)) {
 				// fallback a cualquier idioma disponible
 				$coverImage = $issue->getCoverImage($journal->getPrimaryLocale());
@@ -389,16 +440,20 @@ class JATSFront extends DOMDocument
 			$articleMeta->appendChild($selfUri);
 		}
 
+		$mainAbstract = trim((string) $submission->getAbstract($effectiveLocale));
+		if ($mainAbstract === '' && $effectiveLocale !== $submission->getLocale()) {
+			$mainAbstract = (string) $submission->getAbstract($submission->getLocale());
+		}
 		$abstract = $this->createElement("abstract");
 		$articleMeta->appendChild($abstract);
-		$p = $this->createElement('p', $this->cleanOjsText($submission->getAbstract($submission->getLocale())));
+		$p = $this->createElement('p', $this->cleanOjsText($mainAbstract));
 		$abstract->appendChild($p);
 
 
-		foreach ($submission->getAbstract(null) as $locale => $abstractText) {
-			if ($locale == $submission->getLocale())
+		foreach ((array) $submission->getAbstract(null) as $locale => $abstractText) {
+			if ($locale == $effectiveLocale)
 				continue;
-			if (trim($abstractText) === '')
+			if (trim((string) $abstractText) === '')
 				continue;
 			$transAbstract = $this->createElement("trans-abstract");
 			$transAbstract->setAttribute("xml:lang", substr($locale, 0, 2));

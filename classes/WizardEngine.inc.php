@@ -187,6 +187,10 @@ class WizardEngine
         } else {
             $this->updateMarkedData(['specific-use' => null]);
         }
+        $articleLocale = trim((string) $request->getUserVar('article-locale'));
+        if ($articleLocale !== '') {
+            $this->updateMarkedData(['articleLocale' => $articleLocale]);
+        }
         $this->updateMarkedData(['opts' => $opts]);
     }
     public function getFileName()
@@ -301,13 +305,81 @@ class WizardEngine
         $this->refreshFront();
     }
 
+    /**
+     * Devuelve el mapa de idiomas soportados para envíos en la revista actual de OJS.
+     *
+     * @return array
+     */
+    public function getSupportedLocales()
+    {
+        $locales = [];
+        if ($this->request) {
+            $context = $this->request->getContext();
+            if ($context && method_exists($context, 'getSupportedSubmissionLocaleNames')) {
+                $locales = (array) $context->getSupportedSubmissionLocaleNames();
+            }
+        }
+        if (empty($locales) && $this->submission && method_exists($this->submission, 'getLocale')) {
+            $subLocale = (string) $this->submission->getLocale();
+            if ($subLocale !== '') {
+                $locales[$subLocale] = $subLocale;
+            }
+        }
+        return $locales;
+    }
+
+    /**
+     * Devuelve el locale efectivo para el XML-JATS de esta sesión de marcado
+     * (override guardado en marked_data.json o, por defecto, el locale del envío en OJS).
+     *
+     * @return string
+     */
+    public function getArticleLocale()
+    {
+        $savedLocale = trim((string) $this->getMarkedData('articleLocale'));
+        if ($savedLocale !== '') {
+            return $savedLocale;
+        }
+        if ($this->submission && method_exists($this->submission, 'getLocale')) {
+            $subLocale = trim((string) $this->submission->getLocale());
+            if ($subLocale !== '') {
+                return $subLocale;
+            }
+        }
+        return 'es_ES';
+    }
+
+    /**
+     * Actualiza el idioma del documento para esta sesión de marcado y regenera <front>.
+     *
+     * @param string $locale
+     * @return string
+     */
+    public function setArticleLocale($locale)
+    {
+        $locale = trim((string) $locale);
+        $supported = $this->getSupportedLocales();
+        if ($locale === '' || (!empty($supported) && !array_key_exists($locale, $supported))) {
+            throw new Exception('Idioma no válido para esta revista.');
+        }
+
+        $this->updateMarkedData(['articleLocale' => $locale]);
+        $this->refreshFront();
+        return $locale;
+    }
+
     public function generateFromXml($return = false)
     {
         $workdir = $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'];
 
         // Extraer metadatos JATS front del submission (con respaldo en marked_data si OJS aún no tiene jatsAffiliations)
         $jatsFront = new JATSFront($this->getMarkedData('specific-use'));
-        $jatsFront->setDocumentMeta($this->request, $this->submission, $this->getMarkedData('jatsAffiliations'));
+        $jatsFront->setDocumentMeta(
+            $this->request,
+            $this->submission,
+            $this->getMarkedData('jatsAffiliations'),
+            $this->getArticleLocale()
+        );
         if ($return) {
             return $jatsFront->saveXML();
         }
@@ -331,7 +403,12 @@ class WizardEngine
         if (file_exists($articleXmlPath)) {
             $jats = new JATSFront($this->getMarkedData('specific-use'), $articleXmlPath);
             if ($jats->article) {
-                $jats->setDocumentMeta($this->request, $this->submission, $this->getMarkedData('jatsAffiliations'));
+                $jats->setDocumentMeta(
+                    $this->request,
+                    $this->submission,
+                    $this->getMarkedData('jatsAffiliations'),
+                    $this->getArticleLocale()
+                );
                 $jats->save($articleXmlPath);
                 $this->clearPublications();
             }
@@ -468,7 +545,7 @@ class WizardEngine
         $syncedAuthors = 0;
         if ($syncToOjsAuthors) {
             $authorService = Services::get('author');
-            $locale = $this->submission->getLocale();
+            $locale = $this->getArticleLocale();
             foreach ($authors as $author) {
                 $aid = (string) $author->getId();
                 $plainAff = JatsAffiliations::formatAuthorPlainAffiliation($aid, $normalized, '; ');
@@ -553,6 +630,8 @@ class WizardEngine
             'affDelete',
             'affDeleteConfirm',
             'affOjsOriginalHint',
+            'articleLocaleUpdated',
+            'articleLocaleError',
         ];
         $wizardI18n = [];
         foreach ($wizardI18nKeys as $i18nKey) {
@@ -572,6 +651,8 @@ class WizardEngine
             'hasCitations' => !empty($citations),
             'errorMsg' => $GLOBALS['JATS_ERROR'] ?? null,
             'wizardI18nJson' => $wizardI18nJson !== false ? $wizardI18nJson : '{}',
+            'supportedLocales' => $this->getSupportedLocales(),
+            'articleLocale' => $this->getArticleLocale(),
         ]);
         
         if (!file_exists($workdir . '/article.xml')) {
@@ -655,7 +736,7 @@ class WizardEngine
                 $xml = str_replace(" & ", " &amp; ", $xml);
                 file_put_contents($workdir . '/article.xml', $xml);
                 $jats = new JATSFront($this->getMarkedData('specific-use'), $workdir . '/article.xml');
-                $jats->ensureArticleAttributes($this->submission);
+                $jats->ensureArticleAttributes($this->submission, $this->getArticleLocale());
                 $jats->adjustSpecificUse();
                 if (!empty($secs)) {
                     $xpath = new DOMXPath($jats);

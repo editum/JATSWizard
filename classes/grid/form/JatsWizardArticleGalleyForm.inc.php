@@ -62,9 +62,42 @@ class JatsWizardArticleGalleyForm extends Form
 	{
 		$context = $request->getJournal();
 		$templateMgr = TemplateManager::getManager($request);
+		$supportedLocales = (array) $context->getSupportedSubmissionLocaleNames();
+		$submissionFileId = $request->getUserVar('submissionFileId');
 
-		$templateMgr->assign(array('supportedLocales' => $context->getSupportedSubmissionLocaleNames(), 'submissionId' => $this->_submission->getId(), 'stageId' => $request->getUserVar('stageId'), 'fileStage' => $request->getUserVar('fileStage'), 'submissionFileId' => $request->getUserVar('submissionFileId'), 'publicationId' => $this->_publication->getId(), 'datePublished' => $this->_publication->getData('datePublished'), 'publisherInstitution' => $context->getData('publisherInstitution'), 'onlineIssn' => $context->getData('onlineIssn')
+		// Preseleccionar el idioma de la galerada a partir del atributo xml:lang del JATS XML
+		$detectedGalleyLocale = $this->_submission ? $this->_submission->getLocale() : null;
+		if ($submissionFileId) {
+			try {
+				$sourceFile = Services::get('submissionFile')->get($submissionFileId);
+				if ($sourceFile && $sourceFile->getData('path')) {
+					$xmlContent = Services::get('file')->fs->read($sourceFile->getData('path'));
+					if ($xmlContent && preg_match('/<article\b[^>]*\bxml:lang=["\']([a-zA-Z]{2})(?:[_-][a-zA-Z]{2})?["\']/', $xmlContent, $m)) {
+						$xmlLang = strtolower($m[1]);
+						foreach (array_keys($supportedLocales) as $locKey) {
+							if (strtolower(substr($locKey, 0, 2)) === $xmlLang) {
+								$detectedGalleyLocale = $locKey;
+								break;
+							}
+						}
+					}
+				}
+			} catch (Throwable $e) {
+				// Fallback al locale del envío
+			}
+		}
 
+		$templateMgr->assign(array(
+			'supportedLocales' => $supportedLocales,
+			'galleyLocale' => $detectedGalleyLocale,
+			'submissionId' => $this->_submission->getId(),
+			'stageId' => $request->getUserVar('stageId'),
+			'fileStage' => $request->getUserVar('fileStage'),
+			'submissionFileId' => $submissionFileId,
+			'publicationId' => $this->_publication->getId(),
+			'datePublished' => $this->_publication->getData('datePublished'),
+			'publisherInstitution' => $context->getData('publisherInstitution'),
+			'onlineIssn' => $context->getData('onlineIssn')
 		));
 
 		return parent::fetch($request, $template, $display);
