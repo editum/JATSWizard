@@ -44,8 +44,6 @@ msgstr "Ruta al binario del cliente pipeline"
 msgid "plugins.generic.jatsWizard.settings.pipelinePath.description"
 msgstr "Ruta absoluta al ejecutable del cliente pipeline en el servidor."
 
-msgid plugins.generic.jatsWizard.button.htmlExport
-msgstr "Exportar a HTML"
 msgid "plugins.generic.jatsWizard.start.title"
 msgstr "Asistente conversión XML-JATS"
 
@@ -105,12 +103,6 @@ msgstr "Ver fuente XML"
 
 msgid "plugins.generic.jatsWizard.wizard.downloadWorkdir"
 msgstr "Descargar workdir (ZIP)"
-
-msgid "plugins.generic.jatsWizard.wizard.genHtml"
-msgstr "Generar HTML (BETA)"
-
-msgid "plugins.generic.jatsWizard.wizard.genPdf"
-msgstr "Generar PDF (BETA)"
 
 msgid "plugins.generic.jatsWizard.wizard.saveMarked"
 msgstr "Guardar marcado"

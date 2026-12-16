@@ -44,9 +44,6 @@ msgstr "Path to pipeline client"
 msgid "plugins.generic.jatsWizard.settings.pipelinePath.description"
 msgstr "Path to pipeline client"
 
-msgid "plugins.generic.jatsWizard.button.htmlExport"
-msgstr "HTML Export"
-
 msgid "plugins.generic.jatsWizard.start.title"
 msgstr "XML-JATS Conversion Wizard"
 
@@ -106,12 +103,6 @@ msgstr "View XML source"
 
 msgid "plugins.generic.jatsWizard.wizard.downloadWorkdir"
 msgstr "Download workdir (ZIP)"
-
-msgid "plugins.generic.jatsWizard.wizard.genHtml"
-msgstr "Generate HTML (BETA)"
-
-msgid "plugins.generic.jatsWizard.wizard.genPdf"
-msgstr "Generate PDF (BETA)"
 
 msgid "plugins.generic.jatsWizard.wizard.saveMarked"
 msgstr "Save markup"

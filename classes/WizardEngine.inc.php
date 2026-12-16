@@ -223,37 +223,6 @@ class WizardEngine
     {
         return $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'] . '/' . $img;
     }
-    public function clearPublications()
-    {
-        $workdir = $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'];
-        $formats = ['html', 'pdf'];
-        foreach ($formats as $format) {
-            if (file_exists($workdir . '/article.' . $format)) {
-                unlink($workdir . '/article.' . $format);
-            }
-        }
-        if (file_exists($workdir . '/style.css')) {
-            unlink($workdir . '/style.css');
-        }
-    }
-    public function generatePublication($format)
-    {
-        if (file_exists($this->getWorkdir() . '/article.' . $format)) {
-            return;
-        }
-        $zipPath = $this->zipWorkdir();
-        
-        try {
-            $this->apiClient->publishJats($zipPath, $this->getWorkdir());
-        } finally {
-            if (file_exists($zipPath)) {
-                unlink($zipPath);
-            }
-        }
-        if (!file_exists($this->getWorkdir() . '/article.' . $format)) {
-            throw new Exception("Error al generar archivos de publicación en formato " . $format);
-        }
-    }
     public function loadDocx($docxPath, $submissionName)
     {
         copy($docxPath, $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'] . '/src/article.docx');
@@ -410,7 +379,6 @@ class WizardEngine
                     $this->getArticleLocale()
                 );
                 $jats->save($articleXmlPath);
-                $this->clearPublications();
             }
         }
     }
@@ -678,7 +646,6 @@ class WizardEngine
     {
 
         $this->generateFromXml();
-        $this->clearPublications();
         $workdir = $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'];
         $marked = $this->getMarkedData();
         $opts = $marked['opts'];

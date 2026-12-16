@@ -24,7 +24,7 @@ class WizardHandler extends Handler
 
         $this->addRoleAssignment(
             [ROLE_ID_MANAGER, ROLE_ID_SUB_EDITOR, ROLE_ID_ASSISTANT, ROLE_ID_AUTHOR],
-            ['wizard', 'engine', 'unpackxml', 'unpackhtml', 'createGalleyForm', 'createGalley']
+            ['wizard', 'engine', 'unpackxml', 'createGalleyForm', 'createGalley']
         );
     }
 
@@ -266,23 +266,6 @@ class WizardHandler extends Handler
                 $this->engine->convert();
                 $this->engine->startWizard();
                 break;
-            case 'pdf':
-                $this->engine->generatePublication('pdf');
-                header('Content-Type: application/pdf');
-                readfile($this->engine->getWorkdir() . '/article.pdf');
-                return;
-            case 'html':
-                $this->engine->generatePublication('html');
-                header('Content-Type: text/html; charset=UTF-8');
-                $html = file_get_contents($this->engine->getWorkdir() . '/article.html');
-                // Replace every src="img/..." with the full URL to the image
-                $html = preg_replace_callback('/src="([^"]+)"/', function ($matches) use ($wizardToken) {
-                    return 'src="' . $_SESSION['jatsWizardStates'][$wizardToken]['engineBaseUrl'] . '&op=img&img=' . $matches[1] . '"';
-                }, $html);
-                // replace href="style.css" with full URL
-                $html = str_replace('href="style.css"', 'href="' . $_SESSION['jatsWizardStates'][$wizardToken]['engineBaseUrl'] . '&op=css"', $html);
-                echo $html;
-                return;
             case 'reconvert':
                 $this->engine->getMarkedData();
                 if (!empty($request->getUserVar('secs'))) {
@@ -328,10 +311,6 @@ class WizardHandler extends Handler
                 break;
             case 'debug':
                 $this->engine->convert(null, true);
-                return;
-            case 'css':
-                header('Content-Type: text/css; charset=UTF-8');
-                echo file_get_contents($this->engine->getWorkdir() . '/style.css');
                 return;
             case 'xml':
                 header('Content-Type: application/xml');
@@ -475,10 +454,6 @@ class WizardHandler extends Handler
     {
         return $this->unpack('xml', $request);
     }
-    function unpackhtml($args, $request)
-    {
-        return $this->unpack('html', $request);
-    }
 
     function unpack($extension, $request)
     {
@@ -510,44 +485,30 @@ class WizardHandler extends Handler
         }
 
         $submission = Services::get('submission')->get($submissionFile->getData('submissionId'));
-        if ($extension === 'xml') {
-            $specificUse = null;
-            $articleLocale = null;
-            $fallbackAffiliations = null;
-            $markedDataPath = $basedir . '/src/marked_data.json';
-            if (file_exists($markedDataPath)) {
-                $markedData = json_decode(file_get_contents($markedDataPath), true);
-                if (is_array($markedData)) {
-                    if (!empty($markedData['specific-use'])) {
-                        $specificUse = $markedData['specific-use'];
-                    }
-                    if (!empty($markedData['articleLocale'])) {
-                        $articleLocale = (string) $markedData['articleLocale'];
-                    }
-                    if (!empty($markedData['jatsAffiliations'])) {
-                        $fallbackAffiliations = $markedData['jatsAffiliations'];
-                    }
+        $specificUse = null;
+        $articleLocale = null;
+        $fallbackAffiliations = null;
+        $markedDataPath = $basedir . '/src/marked_data.json';
+        if (file_exists($markedDataPath)) {
+            $markedData = json_decode(file_get_contents($markedDataPath), true);
+            if (is_array($markedData)) {
+                if (!empty($markedData['specific-use'])) {
+                    $specificUse = $markedData['specific-use'];
+                }
+                if (!empty($markedData['articleLocale'])) {
+                    $articleLocale = (string) $markedData['articleLocale'];
+                }
+                if (!empty($markedData['jatsAffiliations'])) {
+                    $fallbackAffiliations = $markedData['jatsAffiliations'];
                 }
             }
+        }
 
-            // Regenerar el <front> y atributos de <article> con los metadatos actuales de OJS
-            $jats = new JATSFront($specificUse, $articleXmlPath);
-            if ($jats->article) {
-                $jats->setDocumentMeta($request, $submission, $fallbackAffiliations, $articleLocale);
-                $jats->save($articleXmlPath);
-            }
-        } else {
-            // Load XML Document
-            $jatsXML = new DOMDocument();
-            $jatsXML->load($articleXmlPath);
-            $articleNode = $jatsXML->getElementsByTagName('article')->item(0);
-            if ($articleNode) {
-                $articleNode->setAttribute('article-type', 'research-article');
-                if (trim((string) $articleNode->getAttribute('xml:lang')) === '') {
-                    $articleNode->setAttribute('xml:lang', substr($submission->getLocale(), 0, 2));
-                }
-                $jatsXML->save($articleXmlPath);
-            }
+        // Regenerar el <front> y atributos de <article> con los metadatos actuales de OJS
+        $jats = new JATSFront($specificUse, $articleXmlPath);
+        if ($jats->article) {
+            $jats->setDocumentMeta($request, $submission, $fallbackAffiliations, $articleLocale);
+            $jats->save($articleXmlPath);
         }
 
         rename($articleXmlPath, $basedir . '/' . $submissionFileId . '.' . $extension);

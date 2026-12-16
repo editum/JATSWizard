@@ -141,7 +141,7 @@ class JatsWizardPlugin extends GenericPlugin
 		$op = $args[1];
 
 
-		if ($page == "jatsWizard" && ($op == 'wizard' || $op == 'finish' || $op == 'unpackhtml' || $op == 'unpackxml' || $op == 'engine' || $op == 'saveMark' || $op == 'createGalley' || $op == 'createGalleyForm')) {
+		if ($page == "jatsWizard" && ($op == 'wizard' || $op == 'finish' || $op == 'unpackxml' || $op == 'engine' || $op == 'saveMark' || $op == 'createGalley' || $op == 'createGalleyForm')) {
 			define('HANDLER_CLASS', 'WizardHandler');
 			define('JATS_WIZARD_PLUGIN_NAME', $this->getName());
 			$args[2] = $this->getPluginPath() . '/' . 'WizardHandler.inc.php';
@@ -260,27 +260,13 @@ class JatsWizardPlugin extends GenericPlugin
 							'stageId' => $stageId
 						]);
 
-						$urlUnpackHtml = $dispatcher->url($request, ROUTE_PAGE, null, 'jatsWizard', 'unpackhtml', null, [
-							'submissionFileId' => $submissionFile->getId(),
-							'submissionId' => $submissionId,
-							'stageId' => $stageId
-						]);
-
-
 						$unpackAction = new LinkAction(
 							'unpackxml',
 							new RedirectAction($urlUnpack),
 							__('plugins.generic.jatsWizard.button.jatsExport')
 						);
 
-						$unpackHtmlAction = new LinkAction(
-							'unpackhtml',
-							new RedirectAction($urlUnpackHtml),
-							__('plugins.generic.jatsWizard.button.htmlExport')
-						);
-
 						$row->addAction($unpackAction);
-						$row->addAction($unpackHtmlAction);
 					}
 					$urlWizard = $dispatcher->url($request, ROUTE_PAGE, null, 'jatsWizard', 'wizard', null, [
 						'submissionFileId' => $submissionFile->getId(),

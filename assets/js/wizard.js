@@ -741,11 +741,6 @@ class Wizard {
                 this.showOption('preview', '_preview');
             } else if (target.is('#show-xml')) {
                 this.showOption('xml', '_xml');
-            } else if (target.is('#show-html')) {
-
-                this.showOption('html', '_html');
-            } else if (target.is('#show-pdf')) {
-                this.showOption('pdf', '_pdf');
             } else if (target.is('#download-workdir') || target.is('#save-zip')) {
                 this.showOption('workdir');
             } else if (target.is('#ojs-zip')) {
