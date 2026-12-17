@@ -634,6 +634,11 @@ class WizardEngine
             'articleLocaleError',
             'tableGroup',
             'ungroup',
+            'figuresSection',
+            'tablesSection',
+            'figureLabel',
+            'tableLabel',
+            'titleLabel',
             'noteLabel',
             'attribLabel',
         ];

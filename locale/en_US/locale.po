@@ -377,6 +377,21 @@ msgstr "Table group"
 msgid "plugins.generic.jatsWizard.wizard.ungroup"
 msgstr "Ungroup"
 
+msgid "plugins.generic.jatsWizard.wizard.figuresSection"
+msgstr "Figures"
+
+msgid "plugins.generic.jatsWizard.wizard.tablesSection"
+msgstr "Tables"
+
+msgid "plugins.generic.jatsWizard.wizard.figureLabel"
+msgstr "Figure"
+
+msgid "plugins.generic.jatsWizard.wizard.tableLabel"
+msgstr "Table"
+
+msgid "plugins.generic.jatsWizard.wizard.titleLabel"
+msgstr "Title"
+
 msgid "plugins.generic.jatsWizard.wizard.noteLabel"
 msgstr "Note"
 

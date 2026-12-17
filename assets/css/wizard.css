@@ -739,7 +739,16 @@ legend {
   opacity: 0.85;
 }
 
-/* Paso 2: grupos de tablas y metadatos editables (Nota / Fuente) */
+/* Paso 2: grupos de tablas y metadatos editables (Título / Nota / Fuente) */
+.figures-tables-section-heading {
+  font-weight: 700;
+  font-size: 1rem;
+  color: #002028;
+  border-bottom: 2px solid #007F9D;
+  padding-bottom: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+
 .wizard-table-panel-title {
   font-weight: bold;
   margin: 0.25rem 0 0.35rem 0;
@@ -755,6 +764,7 @@ legend {
   margin-top: 0.25rem;
 }
 
+.figure-title-editable,
 .figure-note-editable,
 .figure-attrib-editable {
   cursor: text;
@@ -763,6 +773,7 @@ legend {
   padding: 0 2px;
 }
 
+.figure-title-editable:focus,
 .figure-note-editable:focus,
 .figure-attrib-editable:focus {
   border-bottom-color: #0d6efd;

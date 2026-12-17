@@ -113,7 +113,7 @@ class Wizard {
             const id = card.dataset.id;
             const originalTitle = span.getAttribute('data-original-title');
             const newTitle = span.textContent.trim();
-            if (id && newTitle !== originalTitle && newTitle !== '') {
+            if (id && newTitle !== originalTitle && newTitle !== '' && newTitle !== window.WIZARD_I18N.untitled) {
                 map[id] = newTitle;
             }
         });
@@ -1348,13 +1348,15 @@ class Wizard {
             throw new Error("El parámetro debe ser un array.");
         }
 
-        const total = items.length; // Total de elementos en el carrusel
+        const i18n = window.WIZARD_I18N || {};
         const container = document.createElement("div"); // Contenedor principal
 
-        items.forEach((item, index) => {
+        const figureItems = items.filter(item => item.type === "figure");
+        const tableItems = items.filter(item => item.type === "table" || item.type === "table-group");
+
+        const renderCard = (item, sectionIndex, isFirstOverall) => {
             const carouselItem = document.createElement("div");
-            //carouselItem.classList.add("carousel-item");
-            if (index == 0) {
+            if (isFirstOverall) {
                 carouselItem.classList.add("active");
             }
 
@@ -1371,40 +1373,28 @@ class Wizard {
             cardHeader.style.justifyContent = "space-between";
             cardHeader.style.alignItems = "center";
 
-            const titleContainer = document.createElement("div");
-            titleContainer.textContent = `(${index + 1}/${total}) `;
+            // Cabecera localizada con cardinalidad estrictamente numérica ("Figura N" / "Tabla N")
+            const headerLabelContainer = document.createElement("div");
+            headerLabelContainer.classList.add("d-flex", "align-items-center", "gap-2");
+
+            const itemKindLabel = item.type === "figure"
+                ? (i18n.figureLabel || "Figura")
+                : (i18n.tableLabel || "Tabla");
+
+            const headerLabelStrong = document.createElement("strong");
+            headerLabelStrong.textContent = `${itemKindLabel} ${sectionIndex + 1}`;
+            headerLabelContainer.appendChild(headerLabelStrong);
 
             if (item.type === "table-group") {
                 const groupBadge = document.createElement("span");
-                groupBadge.classList.add("badge", "bg-info", "text-dark", "me-1");
-                const groupLabel = (window.WIZARD_I18N && window.WIZARD_I18N.tableGroup) || "Grupo de tablas";
+                groupBadge.classList.add("badge", "bg-info", "text-dark");
+                const groupLabel = i18n.tableGroup || "Grupo de tablas";
                 const panelCount = Array.isArray(item.panels) ? item.panels.length : 0;
                 groupBadge.textContent = `${groupLabel} (${panelCount})`;
-                titleContainer.appendChild(groupBadge);
+                headerLabelContainer.appendChild(groupBadge);
             }
 
-            const titleSpan = document.createElement("span");
-            titleSpan.textContent = item.title || window.WIZARD_I18N.untitled;
-            titleSpan.setAttribute("contenteditable", "true");
-            titleSpan.setAttribute("data-original-title", item.title || "");
-            titleSpan.classList.add("figure-title-editable");
-            titleSpan.style.cursor = "text";
-            titleSpan.style.outline = "none";
-            titleSpan.style.borderBottom = "1px dashed transparent";
-            titleSpan.addEventListener('input', () => {
-                this.setDirty(true);
-                const newTitle = titleSpan.textContent.trim();
-                const originalTitle = titleSpan.getAttribute('data-original-title');
-                if (newTitle && newTitle !== window.WIZARD_I18N.untitled) {
-                    cardHeader.classList.remove("unknown-title");
-                } else if (!originalTitle || originalTitle === window.WIZARD_I18N.untitled) {
-                    cardHeader.classList.add("unknown-title");
-                }
-                this._updateFiguresCounter();
-            });
-
-            titleContainer.appendChild(titleSpan);
-            cardHeader.appendChild(titleContainer);
+            cardHeader.appendChild(headerLabelContainer);
 
             if (!item.title) {
                 cardHeader.classList.add("unknown-title");
@@ -1417,7 +1407,7 @@ class Wizard {
                 const ungroupBtn = document.createElement("button");
                 ungroupBtn.type = "button";
                 ungroupBtn.classList.add("btn", "btn-sm", "btn-outline-warning", "ungroup-table-btn");
-                const ungroupLabel = (window.WIZARD_I18N && window.WIZARD_I18N.ungroup) || "Desagrupar";
+                const ungroupLabel = i18n.ungroup || "Desagrupar";
                 ungroupBtn.innerHTML = `<i class="fa-solid fa-object-ungroup"></i> ${ungroupLabel}`;
                 ungroupBtn.addEventListener('click', async (e) => {
                     e.preventDefault();
@@ -1476,7 +1466,7 @@ class Wizard {
                 const img = document.createElement("img");
                 img.classList.add("card-img-top");
                 img.src = this.imagePath + (item.href || "#"); // Usar "#" si no hay `href`
-                img.alt = item.title || "Sin título";
+                img.alt = item.title || (i18n.untitled || "Sin título");
                 card.appendChild(img);
             } else if (item.type === "table") {
                 const table = document.createElement("table");
@@ -1519,59 +1509,125 @@ class Wizard {
                 card.appendChild(groupBody);
             }
 
-            // Pie de tarjeta con Nota y Fuente editables (solo cuando exista contenido detectado)
-            if (item.note || item.attrib) {
-                const metaFooter = document.createElement("div");
-                metaFooter.classList.add("card-footer", "figure-meta-footer", "py-1", "px-2");
+            // Pie de tarjeta con Título editable (siempre) + Nota y Fuente (solo cuando existan)
+            const metaFooter = document.createElement("div");
+            metaFooter.classList.add("card-footer", "figure-meta-footer", "py-1", "px-2");
 
-                if (item.note) {
-                    const noteRow = document.createElement("div");
-                    noteRow.classList.add("figure-meta-row");
+            const titleRow = document.createElement("div");
+            titleRow.classList.add("figure-meta-row");
 
-                    const noteLabel = document.createElement("strong");
-                    noteLabel.classList.add("figure-meta-label", "me-1");
-                    noteLabel.textContent = `${(window.WIZARD_I18N && window.WIZARD_I18N.noteLabel) || "Nota"}:`;
-                    noteRow.appendChild(noteLabel);
+            const titleLabel = document.createElement("strong");
+            titleLabel.classList.add("figure-meta-label", "me-1");
+            titleLabel.textContent = `${i18n.titleLabel || "Título"}:`;
+            titleRow.appendChild(titleLabel);
 
-                    const noteSpan = document.createElement("span");
-                    noteSpan.textContent = item.note;
-                    noteSpan.setAttribute("contenteditable", "true");
-                    noteSpan.setAttribute("data-original-note", item.note);
-                    noteSpan.classList.add("figure-note-editable");
-                    noteSpan.addEventListener('input', () => {
-                        this.setDirty(true);
-                    });
-                    noteRow.appendChild(noteSpan);
-                    metaFooter.appendChild(noteRow);
+            const titleSpan = document.createElement("span");
+            titleSpan.textContent = item.title || i18n.untitled || "Sin título";
+            titleSpan.setAttribute("contenteditable", "true");
+            titleSpan.setAttribute("data-original-title", item.title || "");
+            titleSpan.classList.add("figure-title-editable");
+            if (!item.title) {
+                titleSpan.classList.add("text-muted", "fst-italic");
+            }
+            titleSpan.addEventListener('input', () => {
+                this.setDirty(true);
+                const newTitle = titleSpan.textContent.trim();
+                const originalTitle = titleSpan.getAttribute('data-original-title');
+                const untitledText = i18n.untitled || "Sin título";
+                if (newTitle && newTitle !== untitledText) {
+                    cardHeader.classList.remove("unknown-title");
+                    titleSpan.classList.remove("text-muted", "fst-italic");
+                } else if (!originalTitle || originalTitle === untitledText) {
+                    cardHeader.classList.add("unknown-title");
                 }
+                this._updateFiguresCounter();
+            });
+            titleRow.appendChild(titleSpan);
+            metaFooter.appendChild(titleRow);
 
-                if (item.attrib) {
-                    const attribRow = document.createElement("div");
-                    attribRow.classList.add("figure-meta-row");
+            if (item.note) {
+                const noteRow = document.createElement("div");
+                noteRow.classList.add("figure-meta-row");
 
-                    const attribLabel = document.createElement("strong");
-                    attribLabel.classList.add("figure-meta-label", "me-1");
-                    attribLabel.textContent = `${(window.WIZARD_I18N && window.WIZARD_I18N.attribLabel) || "Fuente"}:`;
-                    attribRow.appendChild(attribLabel);
+                const noteLabel = document.createElement("strong");
+                noteLabel.classList.add("figure-meta-label", "me-1");
+                noteLabel.textContent = `${i18n.noteLabel || "Nota"}:`;
+                noteRow.appendChild(noteLabel);
 
-                    const attribSpan = document.createElement("span");
-                    attribSpan.textContent = item.attrib;
-                    attribSpan.setAttribute("contenteditable", "true");
-                    attribSpan.setAttribute("data-original-attrib", item.attrib);
-                    attribSpan.classList.add("figure-attrib-editable");
-                    attribSpan.addEventListener('input', () => {
-                        this.setDirty(true);
-                    });
-                    attribRow.appendChild(attribSpan);
-                    metaFooter.appendChild(attribRow);
-                }
-
-                card.appendChild(metaFooter);
+                const noteSpan = document.createElement("span");
+                noteSpan.textContent = item.note;
+                noteSpan.setAttribute("contenteditable", "true");
+                noteSpan.setAttribute("data-original-note", item.note);
+                noteSpan.classList.add("figure-note-editable");
+                noteSpan.addEventListener('input', () => {
+                    this.setDirty(true);
+                });
+                noteRow.appendChild(noteSpan);
+                metaFooter.appendChild(noteRow);
             }
 
+            if (item.attrib) {
+                const attribRow = document.createElement("div");
+                attribRow.classList.add("figure-meta-row");
+
+                const attribLabel = document.createElement("strong");
+                attribLabel.classList.add("figure-meta-label", "me-1");
+                attribLabel.textContent = `${i18n.attribLabel || "Fuente"}:`;
+                attribRow.appendChild(attribLabel);
+
+                const attribSpan = document.createElement("span");
+                attribSpan.textContent = item.attrib;
+                attribSpan.setAttribute("contenteditable", "true");
+                attribSpan.setAttribute("data-original-attrib", item.attrib);
+                attribSpan.classList.add("figure-attrib-editable");
+                attribSpan.addEventListener('input', () => {
+                    this.setDirty(true);
+                });
+                attribRow.appendChild(attribSpan);
+                metaFooter.appendChild(attribRow);
+            }
+
+            card.appendChild(metaFooter);
+
             carouselItem.appendChild(card);
-            container.appendChild(carouselItem);
-        });
+            return carouselItem;
+        };
+
+        let firstRendered = false;
+
+        if (figureItems.length > 0) {
+            const figSection = document.createElement("div");
+            figSection.classList.add("figures-tables-section", "figures-section", "mb-4");
+
+            const figHeading = document.createElement("h6");
+            figHeading.classList.add("figures-tables-section-heading");
+            figHeading.textContent = `${i18n.figuresSection || "Figuras"} (${figureItems.length})`;
+            figSection.appendChild(figHeading);
+
+            figureItems.forEach((item, idx) => {
+                figSection.appendChild(renderCard(item, idx, !firstRendered));
+                firstRendered = true;
+            });
+
+            container.appendChild(figSection);
+        }
+
+        if (tableItems.length > 0) {
+            const tblSection = document.createElement("div");
+            tblSection.classList.add("figures-tables-section", "tables-section", "mb-4");
+
+            const tblHeading = document.createElement("h6");
+            tblHeading.classList.add("figures-tables-section-heading");
+            tblHeading.textContent = `${i18n.tablesSection || "Tablas"} (${tableItems.length})`;
+            tblSection.appendChild(tblHeading);
+
+            tableItems.forEach((item, idx) => {
+                tblSection.appendChild(renderCard(item, idx, !firstRendered));
+                firstRendered = true;
+            });
+
+            container.appendChild(tblSection);
+        }
 
         return container; // Devolver el DOM container en vez de innerHTML
     }
