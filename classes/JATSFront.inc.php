@@ -1017,26 +1017,152 @@ class JATSFront extends DOMDocument
 				if (trim((string) $newTitle) === '') {
 					continue;
 				}
-				// We look for title inside the element with the given id.
-				// However, if the element doesn't have a title, we might need to create one.
+				$safeTitle = htmlspecialchars($newTitle, ENT_XML1, 'UTF-8');
 				$nodes = $xpath->query("//*[@id='" . $id . "']");
 				foreach ($nodes as $node) {
-					$titleNodes = $xpath->query("./title", $node);
-					if ($titleNodes->length > 0) {
-						foreach ($titleNodes as $titleNode) {
-							$titleNode->nodeValue = htmlspecialchars($newTitle, ENT_XML1, 'UTF-8');
+					// Standard JATS structure: ./caption/title
+					$captionTitleNodes = $xpath->query("./caption/title", $node);
+					if ($captionTitleNodes->length > 0) {
+						foreach ($captionTitleNodes as $titleNode) {
+							$titleNode->nodeValue = $safeTitle;
 						}
-					} else {
-						// Create <title> element inside the figure/table-wrap
-						$titleElement = $this->createElement("title", htmlspecialchars($newTitle, ENT_XML1, 'UTF-8'));
-						
-						// title is usually first or second element (after label)
+						continue;
+					}
+
+					// Legacy fallback: direct ./title
+					$directTitleNodes = $xpath->query("./title", $node);
+					if ($directTitleNodes->length > 0) {
+						foreach ($directTitleNodes as $titleNode) {
+							$titleNode->nodeValue = $safeTitle;
+						}
+						continue;
+					}
+
+					// Create <caption><title> inside <fig>, <table-wrap>, or <table-wrap-group>
+					$captionNode = $xpath->query("./caption", $node)->item(0);
+					if (!$captionNode) {
+						$captionNode = $this->createElement("caption");
 						$labelNodes = $xpath->query("./label", $node);
 						if ($labelNodes->length > 0) {
-							$node->insertBefore($titleElement, $labelNodes->item(0)->nextSibling);
+							$node->insertBefore($captionNode, $labelNodes->item(0)->nextSibling);
 						} else {
-							$node->insertBefore($titleElement, $node->firstChild);
+							$node->insertBefore($captionNode, $node->firstChild);
 						}
+					}
+					$titleElement = $this->createElement("title", $safeTitle);
+					if ($captionNode->firstChild) {
+						$captionNode->insertBefore($titleElement, $captionNode->firstChild);
+					} else {
+						$captionNode->appendChild($titleElement);
+					}
+				}
+			}
+		}
+
+		/**
+		 * Updates detected note text on <fig> (caption/p), <table-wrap> (table-wrap-foot/p),
+		 * or <table-wrap-group> (last child table-wrap's table-wrap-foot/p).
+		 */
+		public function updateFiguresTablesNotes($editedNotes)
+		{
+			if (empty($editedNotes)) {
+				return;
+			}
+			$xpath = new DOMXPath($this);
+			foreach ($editedNotes as $id => $newNote) {
+				$trimmed = trim((string) $newNote);
+				if ($trimmed === '') {
+					continue;
+				}
+				$safeNote = htmlspecialchars($trimmed, ENT_XML1, 'UTF-8');
+				$nodes = $xpath->query("//*[@id='" . $id . "']");
+				foreach ($nodes as $node) {
+					$tag = strtolower($node->nodeName);
+					if ($tag === 'fig') {
+						$captionEl = $xpath->query("./caption", $node)->item(0);
+						if (!$captionEl) {
+							$captionEl = $this->createElement("caption");
+							$labelEl = $xpath->query("./label", $node)->item(0);
+							if ($labelEl) {
+								$node->insertBefore($captionEl, $labelEl->nextSibling);
+							} else {
+								$node->insertBefore($captionEl, $node->firstChild);
+							}
+						}
+						$notePs = $xpath->query("./p", $captionEl);
+						if ($notePs->length > 0) {
+							$notePs->item(0)->nodeValue = $safeNote;
+							for ($i = $notePs->length - 1; $i >= 1; $i--) {
+								$captionEl->removeChild($notePs->item($i));
+							}
+						} else {
+							$captionEl->appendChild($this->createElement("p", $safeNote));
+						}
+					} elseif ($tag === 'table-wrap' || $tag === 'table-wrap-group') {
+						$target = $node;
+						if ($tag === 'table-wrap-group') {
+							$lastChild = $xpath->query("./table-wrap[last()]", $node)->item(0);
+							if ($lastChild) {
+								$target = $lastChild;
+							}
+						}
+						$footEl = $xpath->query("./table-wrap-foot", $target)->item(0);
+						if (!$footEl) {
+							$footEl = $this->createElement("table-wrap-foot");
+							$firstAttrib = $xpath->query("./attrib", $target)->item(0);
+							if ($firstAttrib) {
+								$target->insertBefore($footEl, $firstAttrib);
+							} else {
+								$target->appendChild($footEl);
+							}
+						}
+						$notePs = $xpath->query("./p", $footEl);
+						if ($notePs->length > 0) {
+							$notePs->item(0)->nodeValue = $safeNote;
+							for ($i = $notePs->length - 1; $i >= 1; $i--) {
+								$footEl->removeChild($notePs->item($i));
+							}
+						} else {
+							$footEl->appendChild($this->createElement("p", $safeNote));
+						}
+					}
+				}
+			}
+		}
+
+		/**
+		 * Updates detected source attribution (<attrib>) on <fig>, <table-wrap>,
+		 * or <table-wrap-group> (last child table-wrap's <attrib>).
+		 */
+		public function updateFiguresTablesAttribs($editedAttribs)
+		{
+			if (empty($editedAttribs)) {
+				return;
+			}
+			$xpath = new DOMXPath($this);
+			foreach ($editedAttribs as $id => $newAttrib) {
+				$trimmed = trim((string) $newAttrib);
+				if ($trimmed === '') {
+					continue;
+				}
+				$safeAttrib = htmlspecialchars($trimmed, ENT_XML1, 'UTF-8');
+				$nodes = $xpath->query("//*[@id='" . $id . "']");
+				foreach ($nodes as $node) {
+					$target = $node;
+					if (strtolower($node->nodeName) === 'table-wrap-group') {
+						$lastChild = $xpath->query("./table-wrap[last()]", $node)->item(0);
+						if ($lastChild) {
+							$target = $lastChild;
+						}
+					}
+					$attribs = $xpath->query("./attrib", $target);
+					if ($attribs->length > 0) {
+						$attribs->item(0)->nodeValue = $safeAttrib;
+						for ($i = $attribs->length - 1; $i >= 1; $i--) {
+							$target->removeChild($attribs->item($i));
+						}
+					} else {
+						$target->appendChild($this->createElement("attrib", $safeAttrib));
 					}
 				}
 			}

@@ -370,3 +370,15 @@ msgstr "Idioma del documento actualizado y cabecera XML-JATS regenerada."
 
 msgid "plugins.generic.jatsWizard.wizard.articleLocaleError"
 msgstr "Error al actualizar el idioma del documento"
+
+msgid "plugins.generic.jatsWizard.wizard.tableGroup"
+msgstr "Grupo de tablas"
+
+msgid "plugins.generic.jatsWizard.wizard.ungroup"
+msgstr "Desagrupar"
+
+msgid "plugins.generic.jatsWizard.wizard.noteLabel"
+msgstr "Nota"
+
+msgid "plugins.generic.jatsWizard.wizard.attribLabel"
+msgstr "Fuente"

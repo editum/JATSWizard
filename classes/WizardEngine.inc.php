@@ -39,7 +39,7 @@ class WizardEngine
         if ($pipelineUrl === null) {
             $pipelineUrl = 'http://revistas.test.um.es/jats-pipeline';
         }
-        
+
         $this->apiClient = new PipelineApiClient($pipelineUrl);
 
         $this->request = $request;
@@ -223,6 +223,37 @@ class WizardEngine
     {
         return $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'] . '/' . $img;
     }
+    public function clearPublications()
+    {
+        $workdir = $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'];
+        $formats = ['html', 'pdf'];
+        foreach ($formats as $format) {
+            if (file_exists($workdir . '/article.' . $format)) {
+                unlink($workdir . '/article.' . $format);
+            }
+        }
+        if (file_exists($workdir . '/style.css')) {
+            unlink($workdir . '/style.css');
+        }
+    }
+    public function generatePublication($format)
+    {
+        if (file_exists($this->getWorkdir() . '/article.' . $format)) {
+            return;
+        }
+        $zipPath = $this->zipWorkdir();
+
+        try {
+            $this->apiClient->publishJats($zipPath, $this->getWorkdir());
+        } finally {
+            if (file_exists($zipPath)) {
+                unlink($zipPath);
+            }
+        }
+        if (!file_exists($this->getWorkdir() . '/article.' . $format)) {
+            throw new Exception("Error al generar archivos de publicación en formato " . $format);
+        }
+    }
     public function loadDocx($docxPath, $submissionName)
     {
         copy($docxPath, $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'] . '/src/article.docx');
@@ -379,6 +410,7 @@ class WizardEngine
                     $this->getArticleLocale()
                 );
                 $jats->save($articleXmlPath);
+                $this->clearPublications();
             }
         }
     }
@@ -553,7 +585,7 @@ class WizardEngine
     public function startWizard($citations = null)
     {
         $workdir = $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'];
-        
+
         $wizardI18nKeys = [
             'confirmUnvalidated',
             'confirmCancel',
@@ -600,6 +632,10 @@ class WizardEngine
             'affOjsOriginalHint',
             'articleLocaleUpdated',
             'articleLocaleError',
+            'tableGroup',
+            'ungroup',
+            'noteLabel',
+            'attribLabel',
         ];
         $wizardI18n = [];
         foreach ($wizardI18nKeys as $i18nKey) {
@@ -622,7 +658,7 @@ class WizardEngine
             'supportedLocales' => $this->getSupportedLocales(),
             'articleLocale' => $this->getArticleLocale(),
         ]);
-        
+
         if (!file_exists($workdir . '/article.xml')) {
             $GLOBALS['JATS_CITATIONS'] = $citations;
             $templateMgr->display($this->plugin->getTemplateResource('start.tpl'));
@@ -646,6 +682,7 @@ class WizardEngine
     {
 
         $this->generateFromXml();
+        $this->clearPublications();
         $workdir = $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'];
         $marked = $this->getMarkedData();
         $opts = $marked['opts'];
@@ -673,6 +710,12 @@ class WizardEngine
         $options['automarkSetTablesTitles'] = !empty($opts['automarkSetTablesTitles']);
         $options['automarkSetTitlesReferences'] = !empty($opts['automarkSetTitlesReferences']);
         $options['frontXmlFile'] = $workdir . '/src/front.xml';
+        $ungroupedTableGroups = array_values(array_unique(array_filter(array_map('trim', (array) ($marked['ungroupedTableGroups'] ?? [])), function ($id) {
+            return $id !== '';
+        })));
+        if (!empty($ungroupedTableGroups)) {
+            $options['ungroupTables'] = $ungroupedTableGroups;
+        }
 
         try {
             $this->apiClient->convertDocToJats($this->getDocxPath(), $workdir, $options);
@@ -730,24 +773,38 @@ class WizardEngine
                     $this->updateMarkedData(['secs' => $secs]);
                     $jats->removeSections(array_keys($secs));
                 }
-                
+
                 $renamedSecs = array_filter((array) ($marked['renamedSecs'] ?? []), function ($title) {
                     return trim((string) $title) !== '';
                 });
                 if (!empty($renamedSecs)) {
                     $jats->renameSections($renamedSecs);
                 }
-                
+
                 $hiddenFiguresTables = $marked['hiddenFiguresTables'] ?? [];
                 if (!empty($hiddenFiguresTables)) {
                     $jats->removeFiguresTables(array_keys($hiddenFiguresTables));
                 }
-                
+
                 $renamedFiguresTables = array_filter((array) ($marked['renamedFiguresTables'] ?? []), function ($title) {
                     return trim((string) $title) !== '';
                 });
                 if (!empty($renamedFiguresTables)) {
                     $jats->renameFiguresTables($renamedFiguresTables);
+                }
+
+                $editedFiguresTablesNotes = array_filter((array) ($marked['editedFiguresTablesNotes'] ?? []), function ($note) {
+                    return trim((string) $note) !== '';
+                });
+                if (!empty($editedFiguresTablesNotes)) {
+                    $jats->updateFiguresTablesNotes($editedFiguresTablesNotes);
+                }
+
+                $editedFiguresTablesAttribs = array_filter((array) ($marked['editedFiguresTablesAttribs'] ?? []), function ($attrib) {
+                    return trim((string) $attrib) !== '';
+                });
+                if (!empty($editedFiguresTablesAttribs)) {
+                    $jats->updateFiguresTablesAttribs($editedFiguresTablesAttribs);
                 }
                 $jats->removeEmptyNodes();
                 $xml = $jats->saveXML();
@@ -781,7 +838,7 @@ class WizardEngine
         move_uploaded_file($file['tmp_name'], $workdir . '/src/article.docx');
         $data = $this->getMarkedData();
         $data['version'] += 1;
-        
+
         if (isset($data['renamedSecs']) && is_array($data['renamedSecs'])) {
             $data['renamedSecs'] = array_filter($data['renamedSecs'], function ($title) {
                 return trim((string) $title) !== '';
@@ -792,7 +849,7 @@ class WizardEngine
                 return trim((string) $title) !== '';
             });
         }
-        
+
         $this->updateMarkedData($data);
     }
 

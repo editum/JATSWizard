@@ -129,6 +129,52 @@ class Wizard {
         }
         return finalMap;
     }
+    _getEditedFiguresTablesNotes() {
+        let map = {};
+        this.wizard.querySelectorAll('#imageCarousel .figure-note-editable').forEach(span => {
+            const card = span.closest('.card');
+            const id = card ? card.dataset.id : null;
+            const originalNote = span.getAttribute('data-original-note') || '';
+            const newNote = span.textContent.trim();
+            if (id && newNote !== originalNote && newNote !== '') {
+                map[id] = newNote;
+            }
+        });
+
+        let finalMap = { ...(this.editedFiguresTablesNotes || {}) };
+        for (let id in map) {
+            finalMap[id] = map[id];
+        }
+        for (let id in finalMap) {
+            if (!finalMap[id] || finalMap[id].trim() === '') {
+                delete finalMap[id];
+            }
+        }
+        return finalMap;
+    }
+    _getEditedFiguresTablesAttribs() {
+        let map = {};
+        this.wizard.querySelectorAll('#imageCarousel .figure-attrib-editable').forEach(span => {
+            const card = span.closest('.card');
+            const id = card ? card.dataset.id : null;
+            const originalAttrib = span.getAttribute('data-original-attrib') || '';
+            const newAttrib = span.textContent.trim();
+            if (id && newAttrib !== originalAttrib && newAttrib !== '') {
+                map[id] = newAttrib;
+            }
+        });
+
+        let finalMap = { ...(this.editedFiguresTablesAttribs || {}) };
+        for (let id in map) {
+            finalMap[id] = map[id];
+        }
+        for (let id in finalMap) {
+            if (!finalMap[id] || finalMap[id].trim() === '') {
+                delete finalMap[id];
+            }
+        }
+        return finalMap;
+    }
     async reconvertDocument(sections, regenerateCsl) {
 
         showLoadingMask('Reconvirtiendo documento...');
@@ -136,6 +182,9 @@ class Wizard {
         this.renamedSecs = this._getRenamedSections();
         this.hiddenFiguresTables = this._getHiddenFiguresTables();
         this.renamedFiguresTables = this._getRenamedFiguresTables();
+        this.editedFiguresTablesNotes = this._getEditedFiguresTablesNotes();
+        this.editedFiguresTablesAttribs = this._getEditedFiguresTablesAttribs();
+        this.ungroupedTableGroups = Array.isArray(this.ungroupedTableGroups) ? this.ungroupedTableGroups : [];
         try {
             this.xml = await $.ajax({
                 url: this.engineUrl + "&op=reconvert",
@@ -145,6 +194,9 @@ class Wizard {
                     renamedSecs: JSON.stringify(this.renamedSecs),
                     hiddenFiguresTables: JSON.stringify(this.hiddenFiguresTables),
                     renamedFiguresTables: JSON.stringify(this.renamedFiguresTables),
+                    editedFiguresTablesNotes: JSON.stringify(this.editedFiguresTablesNotes),
+                    editedFiguresTablesAttribs: JSON.stringify(this.editedFiguresTablesAttribs),
+                    ungroupedTableGroups: JSON.stringify(this.ungroupedTableGroups),
                     csl: JSON.stringify(this.csl),
                     regenerateCsl: regenerateCsl ? 1 : 0
                 },
@@ -170,6 +222,9 @@ class Wizard {
         this.renamedSecs = markedData.renamedSecs || {};
         this.hiddenFiguresTables = markedData.hiddenFiguresTables || {};
         this.renamedFiguresTables = markedData.renamedFiguresTables || {};
+        this.editedFiguresTablesNotes = markedData.editedFiguresTablesNotes || {};
+        this.editedFiguresTablesAttribs = markedData.editedFiguresTablesAttribs || {};
+        this.ungroupedTableGroups = Array.isArray(markedData.ungroupedTableGroups) ? markedData.ungroupedTableGroups : [];
 
         let extractedFigures = this._extractFiguresAndTablesFromJATS();
         if (this.hiddenFiguresTables) {
@@ -655,6 +710,9 @@ class Wizard {
                 renamedSecs: JSON.stringify(this._getRenamedSections()),
                 hiddenFiguresTables: JSON.stringify(this._getHiddenFiguresTables()),
                 renamedFiguresTables: JSON.stringify(this._getRenamedFiguresTables()),
+                editedFiguresTablesNotes: JSON.stringify(this._getEditedFiguresTablesNotes()),
+                editedFiguresTablesAttribs: JSON.stringify(this._getEditedFiguresTablesAttribs()),
+                ungroupedTableGroups: JSON.stringify(Array.isArray(this.ungroupedTableGroups) ? this.ungroupedTableGroups : []),
                 csl: JSON.stringify(this.csl)
             };
             Object.entries(stateFields).forEach(([name, value]) => {
@@ -1121,42 +1179,166 @@ class Wizard {
         // Espacio de nombres para xlink
         const xlinkNamespace = "http://www.w3.org/1999/xlink";
 
+        const directChildren = (el, tagName) =>
+            Array.from(el.children || []).filter(c => c.tagName && c.tagName.toLowerCase() === tagName);
+
+        const getDirectTitle = (el) => {
+            const caption = directChildren(el, "caption")[0];
+            if (caption) {
+                const titleEl = directChildren(caption, "title")[0];
+                if (titleEl && titleEl.textContent.trim() !== "") {
+                    return titleEl.textContent.trim();
+                }
+            }
+            const directTitle = directChildren(el, "title")[0];
+            return directTitle && directTitle.textContent.trim() !== "" ? directTitle.textContent.trim() : null;
+        };
+
+        const getDirectFigNote = (figEl) => {
+            const caption = directChildren(figEl, "caption")[0];
+            if (!caption) return null;
+            const ps = directChildren(caption, "p")
+                .map(p => p.textContent.trim())
+                .filter(Boolean);
+            return ps.length > 0 ? ps.join("\n") : null;
+        };
+
+        const getDirectTableNote = (wrapEl) => {
+            const foot = directChildren(wrapEl, "table-wrap-foot")[0];
+            if (!foot) return null;
+            const ps = directChildren(foot, "p")
+                .map(p => p.textContent.trim())
+                .filter(Boolean);
+            return ps.length > 0 ? ps.join("\n") : null;
+        };
+
+        const getDirectAttrib = (el) => {
+            const attribs = directChildren(el, "attrib")
+                .map(a => a.textContent.trim())
+                .filter(Boolean);
+            return attribs.length > 0 ? attribs.join("\n") : null;
+        };
+
+        const serializeXml = (node) => {
+            if (!node) return null;
+            if (typeof XMLSerializer !== "undefined") {
+                return new XMLSerializer().serializeToString(node).trim();
+            }
+            return node.outerHTML ? node.outerHTML.trim() : null;
+        };
+
+        const extractPanelFromTable = (tableEl) => {
+            const clone = tableEl.cloneNode(true);
+            let panelTitle = null;
+            const panelRow = clone.querySelector('tr[content-type="panel-title"]');
+            if (panelRow) {
+                panelTitle = panelRow.textContent.trim() || null;
+                if (panelRow.parentNode) {
+                    panelRow.parentNode.removeChild(panelRow);
+                }
+            }
+            return {
+                title: panelTitle,
+                html: serializeXml(clone)
+            };
+        };
+
         // Extraer figuras
         const figures = this.xml.querySelectorAll("fig");
         figures.forEach(figure => {
             const id = figure.getAttribute("id") || null;
-            const title = figure.querySelector("title")?.textContent.trim() || null;
+            const title = getDirectTitle(figure);
+            const note = getDirectFigNote(figure);
+            const attrib = getDirectAttrib(figure);
 
             // Intentar extraer xlink:href del elemento <fig> o su <graphic> interno
             const graphic = figure.querySelector("graphic");
             let href = graphic
                 ? graphic.getAttributeNS(xlinkNamespace, "href")
                 : figure.getAttributeNS(xlinkNamespace, "href");
-            href = href;
             items.push({
                 type: "figure",
                 id: id,
                 title: title,
+                note: note,
+                attrib: attrib,
                 href: href ? href.trim() : null
             });
         });
 
-        // Extraer tablas
-        const tables = this.xml.querySelectorAll("table-wrap");
-        tables.forEach(table => {
-            const id = table.getAttribute("id") || null;
-            const title = table.querySelector("title")?.textContent.trim() || null;
-            const tableContent = table.querySelector("table");
+        // Extraer tablas y grupos de tablas (en orden de aparición en el documento)
+        const tableNodes = this.xml.querySelectorAll("table-wrap-group, table-wrap");
+        tableNodes.forEach(node => {
+            const tag = node.tagName.toLowerCase();
 
-            // Convertir la tabla en HTML string si existe
-            const html = tableContent ? tableContent.outerHTML.trim() : null;
+            if (tag === "table-wrap-group") {
+                const id = node.getAttribute("id") || null;
+                const title = getDirectTitle(node);
+                const childWraps = directChildren(node, "table-wrap");
+                const lastChild = childWraps.length > 0 ? childWraps[childWraps.length - 1] : null;
+                const note = getDirectTableNote(node) || (lastChild ? getDirectTableNote(lastChild) : null);
+                const attrib = getDirectAttrib(node) || (lastChild ? getDirectAttrib(lastChild) : null);
+                const panels = childWraps.map(child => {
+                    const childLabel = directChildren(child, "label")[0]?.textContent.trim() || null;
+                    const childTitle = getDirectTitle(child);
+                    const fullPanelTitle = childLabel && childTitle
+                        ? `${childLabel}. ${childTitle}`
+                        : (childTitle || childLabel || null);
+                    const childTable = directChildren(child, "table")[0];
+                    return {
+                        id: child.getAttribute("id") || null,
+                        title: fullPanelTitle,
+                        html: serializeXml(childTable)
+                    };
+                });
 
-            items.push({
-                type: "table",
-                id: id,
-                title: title,
-                html: html
-            });
+                items.push({
+                    type: "table-group",
+                    groupMode: "table-wrap-group",
+                    id: id,
+                    title: title,
+                    note: note,
+                    attrib: attrib,
+                    panels: panels
+                });
+                return;
+            }
+
+            // Omitir <table-wrap> hijos de <table-wrap-group> (ya representados dentro de su grupo)
+            if (node.parentElement && node.parentElement.tagName.toLowerCase() === "table-wrap-group") {
+                return;
+            }
+
+            const id = node.getAttribute("id") || null;
+            const title = getDirectTitle(node);
+            const note = getDirectTableNote(node);
+            const attrib = getDirectAttrib(node);
+            const directTables = directChildren(node, "table");
+
+            if (directTables.length > 1) {
+                // Modo SciELO: <table-wrap> único con múltiples <table>
+                const panels = directTables.map(extractPanelFromTable);
+                items.push({
+                    type: "table-group",
+                    groupMode: "table-wrap",
+                    id: id,
+                    title: title,
+                    note: note,
+                    attrib: attrib,
+                    panels: panels
+                });
+            } else {
+                const tableContent = directTables[0] || node.querySelector("table");
+                const html = tableContent ? tableContent.outerHTML.trim() : null;
+                items.push({
+                    type: "table",
+                    id: id,
+                    title: title,
+                    note: note,
+                    attrib: attrib,
+                    html: html
+                });
+            }
         });
 
         return items;
@@ -1178,6 +1360,9 @@ class Wizard {
 
             const card = document.createElement("div");
             card.classList.add("card");
+            if (item.type === "table-group") {
+                card.classList.add("table-group-card");
+            }
             card.dataset.id = item.id;
 
             const cardHeader = document.createElement("div");
@@ -1188,6 +1373,15 @@ class Wizard {
 
             const titleContainer = document.createElement("div");
             titleContainer.textContent = `(${index + 1}/${total}) `;
+
+            if (item.type === "table-group") {
+                const groupBadge = document.createElement("span");
+                groupBadge.classList.add("badge", "bg-info", "text-dark", "me-1");
+                const groupLabel = (window.WIZARD_I18N && window.WIZARD_I18N.tableGroup) || "Grupo de tablas";
+                const panelCount = Array.isArray(item.panels) ? item.panels.length : 0;
+                groupBadge.textContent = `${groupLabel} (${panelCount})`;
+                titleContainer.appendChild(groupBadge);
+            }
 
             const titleSpan = document.createElement("span");
             titleSpan.textContent = item.title || window.WIZARD_I18N.untitled;
@@ -1214,6 +1408,28 @@ class Wizard {
 
             if (!item.title) {
                 cardHeader.classList.add("unknown-title");
+            }
+
+            const actionsGroup = document.createElement("div");
+            actionsGroup.classList.add("d-flex", "align-items-center", "gap-1");
+
+            if (item.type === "table-group" && item.id) {
+                const ungroupBtn = document.createElement("button");
+                ungroupBtn.type = "button";
+                ungroupBtn.classList.add("btn", "btn-sm", "btn-outline-warning", "ungroup-table-btn");
+                const ungroupLabel = (window.WIZARD_I18N && window.WIZARD_I18N.ungroup) || "Desagrupar";
+                ungroupBtn.innerHTML = `<i class="fa-solid fa-object-ungroup"></i> ${ungroupLabel}`;
+                ungroupBtn.addEventListener('click', async (e) => {
+                    e.preventDefault();
+                    if (!Array.isArray(this.ungroupedTableGroups)) {
+                        this.ungroupedTableGroups = [];
+                    }
+                    if (!this.ungroupedTableGroups.includes(item.id)) {
+                        this.ungroupedTableGroups.push(item.id);
+                    }
+                    await this.reconvertDocument();
+                });
+                actionsGroup.appendChild(ungroupBtn);
             }
 
             const toggleBtn = document.createElement("button");
@@ -1252,7 +1468,8 @@ class Wizard {
                 this._updateFiguresCounter();
             });
 
-            cardHeader.appendChild(toggleBtn);
+            actionsGroup.appendChild(toggleBtn);
+            cardHeader.appendChild(actionsGroup);
             card.appendChild(cardHeader);
 
             if (item.type === "figure") {
@@ -1266,6 +1483,90 @@ class Wizard {
                 table.classList.add("table");
                 table.innerHTML = item.html || "<tr><td>Tabla vacía</td></tr>"; // Usar `item.html` si existe
                 card.appendChild(table);
+            } else if (item.type === "table-group") {
+                const groupBody = document.createElement("div");
+                groupBody.classList.add("wizard-table-group-body", "p-2");
+                (item.panels || []).forEach(panel => {
+                    const panelWrapper = document.createElement("div");
+                    panelWrapper.classList.add("wizard-table-panel", "mb-2");
+                    if (panel.title) {
+                        const panelTitleEl = document.createElement("p");
+                        panelTitleEl.classList.add("wizard-table-panel-title");
+                        panelTitleEl.textContent = panel.title;
+                        panelWrapper.appendChild(panelTitleEl);
+                    }
+                    if (panel.html) {
+                        const tmp = document.createElement("div");
+                        tmp.innerHTML = panel.html;
+                        const renderedTable = tmp.querySelector("table");
+                        if (renderedTable) {
+                            renderedTable.classList.add("table", "table-sm", "mb-0");
+                            panelWrapper.appendChild(renderedTable);
+                        } else {
+                            const fallbackTable = document.createElement("table");
+                            fallbackTable.classList.add("table", "table-sm", "mb-0");
+                            fallbackTable.innerHTML = panel.html;
+                            panelWrapper.appendChild(fallbackTable);
+                        }
+                    } else {
+                        const emptyTable = document.createElement("table");
+                        emptyTable.classList.add("table", "table-sm", "mb-0");
+                        emptyTable.innerHTML = "<tr><td>Tabla vacía</td></tr>";
+                        panelWrapper.appendChild(emptyTable);
+                    }
+                    groupBody.appendChild(panelWrapper);
+                });
+                card.appendChild(groupBody);
+            }
+
+            // Pie de tarjeta con Nota y Fuente editables (solo cuando exista contenido detectado)
+            if (item.note || item.attrib) {
+                const metaFooter = document.createElement("div");
+                metaFooter.classList.add("card-footer", "figure-meta-footer", "py-1", "px-2");
+
+                if (item.note) {
+                    const noteRow = document.createElement("div");
+                    noteRow.classList.add("figure-meta-row");
+
+                    const noteLabel = document.createElement("strong");
+                    noteLabel.classList.add("figure-meta-label", "me-1");
+                    noteLabel.textContent = `${(window.WIZARD_I18N && window.WIZARD_I18N.noteLabel) || "Nota"}:`;
+                    noteRow.appendChild(noteLabel);
+
+                    const noteSpan = document.createElement("span");
+                    noteSpan.textContent = item.note;
+                    noteSpan.setAttribute("contenteditable", "true");
+                    noteSpan.setAttribute("data-original-note", item.note);
+                    noteSpan.classList.add("figure-note-editable");
+                    noteSpan.addEventListener('input', () => {
+                        this.setDirty(true);
+                    });
+                    noteRow.appendChild(noteSpan);
+                    metaFooter.appendChild(noteRow);
+                }
+
+                if (item.attrib) {
+                    const attribRow = document.createElement("div");
+                    attribRow.classList.add("figure-meta-row");
+
+                    const attribLabel = document.createElement("strong");
+                    attribLabel.classList.add("figure-meta-label", "me-1");
+                    attribLabel.textContent = `${(window.WIZARD_I18N && window.WIZARD_I18N.attribLabel) || "Fuente"}:`;
+                    attribRow.appendChild(attribLabel);
+
+                    const attribSpan = document.createElement("span");
+                    attribSpan.textContent = item.attrib;
+                    attribSpan.setAttribute("contenteditable", "true");
+                    attribSpan.setAttribute("data-original-attrib", item.attrib);
+                    attribSpan.classList.add("figure-attrib-editable");
+                    attribSpan.addEventListener('input', () => {
+                        this.setDirty(true);
+                    });
+                    attribRow.appendChild(attribSpan);
+                    metaFooter.appendChild(attribRow);
+                }
+
+                card.appendChild(metaFooter);
             }
 
             carouselItem.appendChild(card);

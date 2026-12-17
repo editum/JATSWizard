@@ -253,6 +253,30 @@ class WizardHandler extends Handler
                         'renamedFiguresTables' => $renamedFiguresTables,
                     ]);
                 }
+                if ($request->getUserVar('editedFiguresTablesNotes') !== null) {
+                    $editedNotes = array_filter((array) json_decode($request->getUserVar('editedFiguresTablesNotes'), true), function ($note) {
+                        return trim((string) $note) !== '';
+                    });
+                    $this->engine->updateMarkedData([
+                        'editedFiguresTablesNotes' => $editedNotes,
+                    ]);
+                }
+                if ($request->getUserVar('editedFiguresTablesAttribs') !== null) {
+                    $editedAttribs = array_filter((array) json_decode($request->getUserVar('editedFiguresTablesAttribs'), true), function ($attrib) {
+                        return trim((string) $attrib) !== '';
+                    });
+                    $this->engine->updateMarkedData([
+                        'editedFiguresTablesAttribs' => $editedAttribs,
+                    ]);
+                }
+                if ($request->getUserVar('ungroupedTableGroups') !== null) {
+                    $ungrouped = array_values(array_unique(array_filter(array_map('trim', (array) json_decode($request->getUserVar('ungroupedTableGroups'), true)), function ($id) {
+                        return $id !== '';
+                    })));
+                    $this->engine->updateMarkedData([
+                        'ungroupedTableGroups' => $ungrouped,
+                    ]);
+                }
                 if (!empty($request->getUserVar('csl'))) {
                     $decodedCsl = json_decode($request->getUserVar('csl'), true);
                     if (is_array($decodedCsl)) {
@@ -292,6 +316,30 @@ class WizardHandler extends Handler
                     });
                     $this->engine->updateMarkedData([
                         'renamedFiguresTables' => $renamedFiguresTables,
+                    ]);
+                }
+                if ($request->getUserVar('editedFiguresTablesNotes') !== null) {
+                    $editedNotes = array_filter((array) json_decode($request->getUserVar('editedFiguresTablesNotes'), true), function ($note) {
+                        return trim((string) $note) !== '';
+                    });
+                    $this->engine->updateMarkedData([
+                        'editedFiguresTablesNotes' => $editedNotes,
+                    ]);
+                }
+                if ($request->getUserVar('editedFiguresTablesAttribs') !== null) {
+                    $editedAttribs = array_filter((array) json_decode($request->getUserVar('editedFiguresTablesAttribs'), true), function ($attrib) {
+                        return trim((string) $attrib) !== '';
+                    });
+                    $this->engine->updateMarkedData([
+                        'editedFiguresTablesAttribs' => $editedAttribs,
+                    ]);
+                }
+                if ($request->getUserVar('ungroupedTableGroups') !== null) {
+                    $ungrouped = array_values(array_unique(array_filter(array_map('trim', (array) json_decode($request->getUserVar('ungroupedTableGroups'), true)), function ($id) {
+                        return $id !== '';
+                    })));
+                    $this->engine->updateMarkedData([
+                        'ungroupedTableGroups' => $ungrouped,
                     ]);
                 }
                 if (!empty($request->getUserVar('csl'))) {
