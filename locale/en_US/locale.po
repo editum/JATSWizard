@@ -406,3 +406,18 @@ msgstr "Mark this section as an appendix (moved to <back> after references)"
 
 msgid "plugins.generic.jatsWizard.wizard.appendicesHeading"
 msgstr "Appendices"
+
+msgid "plugins.generic.jatsWizard.wizard.tocOptions"
+msgstr "Section options"
+
+msgid "plugins.generic.jatsWizard.wizard.tocHideSection"
+msgstr "Hide section"
+
+msgid "plugins.generic.jatsWizard.wizard.tocShowSection"
+msgstr "Show section"
+
+msgid "plugins.generic.jatsWizard.wizard.tocMarkAppendix"
+msgstr "Mark as appendix"
+
+msgid "plugins.generic.jatsWizard.wizard.tocUnmarkAppendix"
+msgstr "Remove appendix mark"

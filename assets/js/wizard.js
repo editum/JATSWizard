@@ -1192,6 +1192,31 @@ class Wizard {
         }
 
         const container = document.createElement("div");
+        const i18n = window.WIZARD_I18N || {};
+
+        const closeAllMenus = (exceptMenu = null) => {
+            container.querySelectorAll('.toc-menu-popover.open').forEach(menu => {
+                if (menu !== exceptMenu) {
+                    menu.classList.remove('open');
+                    const trigger = menu.previousElementSibling;
+                    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+                }
+            });
+        };
+
+        if (this._tocOutsideClickHandler) {
+            document.removeEventListener('click', this._tocOutsideClickHandler);
+        }
+        this._tocOutsideClickHandler = (e) => {
+            if (!e.target || !e.target.closest('.toc-menu-wrap')) {
+                document.querySelectorAll('#tableOfContents .toc-menu-popover.open').forEach(menu => {
+                    menu.classList.remove('open');
+                    const trigger = menu.previousElementSibling;
+                    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+                });
+            }
+        };
+        document.addEventListener('click', this._tocOutsideClickHandler);
 
         index.forEach(item => {
             const heading = document.createElement(`h${Math.min(item.level, 6)}`); // Máximo h6
@@ -1214,36 +1239,89 @@ class Wizard {
             });
 
             if (item.level === 1) {
-                const checkbox = document.createElement("input");
-                checkbox.type = "checkbox";
+                // Options menu (vertical 3-dots) replacing the old checkbox
+                const menuWrap = document.createElement("span");
+                menuWrap.className = "toc-menu-wrap";
 
-                const appBtn = document.createElement("button");
-                appBtn.type = "button";
-                appBtn.className = "toc-appendix-btn";
-                appBtn.textContent = (window.WIZARD_I18N && window.WIZARD_I18N.appendixToggle) || "Apéndice";
-                appBtn.title = (window.WIZARD_I18N && window.WIZARD_I18N.appendixToggleHint) || "Marcar como apéndice (se moverá tras las referencias en <back>)";
+                const menuBtn = document.createElement("button");
+                menuBtn.type = "button";
+                menuBtn.className = "toc-menu-btn";
+                menuBtn.setAttribute("aria-haspopup", "true");
+                menuBtn.setAttribute("aria-expanded", "false");
+                menuBtn.setAttribute("aria-label", i18n.tocOptions || "Opciones de sección");
+                menuBtn.title = i18n.tocOptions || "Opciones de sección";
+                menuBtn.innerHTML = '<i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>';
 
-                const setAppendixVisual = (active) => {
-                    heading.classList.toggle("is-appendix", active);
-                    appBtn.classList.toggle("active", active);
-                    appBtn.setAttribute("aria-pressed", active ? "true" : "false");
+                const menuPopover = document.createElement("div");
+                menuPopover.className = "toc-menu-popover";
+                menuPopover.setAttribute("role", "menu");
+
+                const toggleHideBtn = document.createElement("button");
+                toggleHideBtn.type = "button";
+                toggleHideBtn.className = "toc-menu-item toc-action-hide";
+                toggleHideBtn.setAttribute("role", "menuitem");
+
+                const toggleAppBtn = document.createElement("button");
+                toggleAppBtn.type = "button";
+                toggleAppBtn.className = "toc-menu-item toc-action-appendix";
+                toggleAppBtn.setAttribute("role", "menuitem");
+
+                menuPopover.appendChild(toggleHideBtn);
+                menuPopover.appendChild(toggleAppBtn);
+                menuWrap.appendChild(menuBtn);
+                menuWrap.appendChild(menuPopover);
+
+                // Read-only badge shown only when marked as appendix
+                const appTag = document.createElement("span");
+                appTag.className = "toc-appendix-tag";
+                appTag.textContent = i18n.appendixToggle || "Apéndice";
+                appTag.title = i18n.appendixToggleHint || "Se moverá a <back> tras las referencias";
+
+                const syncVisualState = () => {
+                    const isHidden = heading.classList.contains("selected");
+                    const isApp = heading.classList.contains("is-appendix");
+
+                    toggleHideBtn.innerHTML = isHidden
+                        ? '<i class="fa-regular fa-eye" aria-hidden="true"></i> ' + (i18n.tocShowSection || "Mostrar sección")
+                        : '<i class="fa-regular fa-eye-slash" aria-hidden="true"></i> ' + (i18n.tocHideSection || "Ocultar sección");
+
+                    toggleAppBtn.innerHTML = isApp
+                        ? '<i class="fa-solid fa-check" aria-hidden="true"></i> ' + (i18n.tocUnmarkAppendix || "Quitar de apéndices")
+                        : '<i class="fa-solid fa-paperclip" aria-hidden="true"></i> ' + (i18n.tocMarkAppendix || "Marcar como apéndice");
+
+                    toggleAppBtn.classList.toggle("active", isApp);
+                    appTag.style.display = isApp ? "inline-flex" : "none";
                 };
 
-                checkbox.addEventListener("change", () => {
-                    heading.classList.toggle("selected", checkbox.checked);
-                    if (checkbox.checked && heading.classList.contains("is-appendix")) {
-                        setAppendixVisual(false);
+                menuBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    const willOpen = !menuPopover.classList.contains("open");
+                    closeAllMenus(menuPopover);
+                    menuPopover.classList.toggle("open", willOpen);
+                    menuBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+                });
+
+                toggleHideBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    const nextHidden = !heading.classList.contains("selected");
+                    heading.classList.toggle("selected", nextHidden);
+                    if (nextHidden) {
+                        heading.classList.remove("is-appendix");
                     }
+                    syncVisualState();
+                    closeAllMenus();
                     this.setDirty(true);
                 });
 
-                appBtn.addEventListener("click", () => {
-                    const nextState = !heading.classList.contains("is-appendix");
-                    setAppendixVisual(nextState);
-                    if (nextState && checkbox.checked) {
-                        checkbox.checked = false;
+                toggleAppBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    const nextApp = !heading.classList.contains("is-appendix");
+                    heading.classList.toggle("is-appendix", nextApp);
+                    if (nextApp) {
                         heading.classList.remove("selected");
                     }
+                    syncVisualState();
+                    closeAllMenus();
                     this.setDirty(true);
                 });
 
@@ -1252,21 +1330,20 @@ class Wizard {
 
                 if (isPreselectedHidden || item.checked) {
                     heading.classList.add("selected");
-                    checkbox.checked = true;
                     if (isPreselectedHidden && !item.checked) {
                         this.setDirty(true);
                         const disclaimer = this.wizard.querySelector('.auto-select-disclaimer');
                         if (disclaimer) disclaimer.style.display = 'block';
                     }
                 } else if (isAppendixActive) {
-                    setAppendixVisual(true);
-                } else {
-                    setAppendixVisual(false);
+                    heading.classList.add("is-appendix");
                 }
 
-                heading.appendChild(checkbox);
+                syncVisualState();
+
+                heading.appendChild(menuWrap);
                 heading.appendChild(titleSpan);
-                heading.appendChild(appBtn);
+                heading.appendChild(appTag);
             } else {
                 heading.appendChild(titleSpan);
             }

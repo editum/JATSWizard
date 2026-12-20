@@ -644,6 +644,11 @@ class WizardEngine
             'appendixToggle',
             'appendixToggleHint',
             'appendicesHeading',
+            'tocOptions',
+            'tocHideSection',
+            'tocShowSection',
+            'tocMarkAppendix',
+            'tocUnmarkAppendix',
         ];
         $wizardI18n = [];
         foreach ($wizardI18nKeys as $i18nKey) {
