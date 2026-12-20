@@ -193,19 +193,30 @@
 #tableOfContents h2 {
   font-size: 1.10rem;
   margin-bottom: 0.5rem;
-  margin-left: 1.5rem;
+  margin-left: 2.75rem;
 }
 
 #tableOfContents h3 {
   font-size: 1rem;
-  margin-left: 1rem;
-  margin-left: 2.25rem;
+  margin-left: 4rem;
   margin-bottom: 0.25rem;
 }
 
 #tableOfContents h4 {
   font-size: 0.9rem;
-  margin-left: 3rem;
+  margin-left: 5.25rem;
+  margin-bottom: 0.25rem;
+}
+
+#tableOfContents h5 {
+  font-size: 0.85rem;
+  margin-left: 6.5rem;
+  margin-bottom: 0.25rem;
+}
+
+#tableOfContents h6 {
+  font-size: 0.8rem;
+  margin-left: 7.75rem;
   margin-bottom: 0.25rem;
 }
 
@@ -494,7 +505,7 @@ body a{
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 
 #tableOfContents h1.is-appendix > span[contenteditable="true"] {
@@ -512,7 +523,7 @@ body a{
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
+  width: 20px;
   height: 24px;
   padding: 0;
   border: 1px solid transparent;
