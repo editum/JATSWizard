@@ -499,6 +499,49 @@ body a{
   margin-right: 4px;
 }
 
+#tableOfContents h1 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#tableOfContents h1.is-appendix > span[contenteditable="true"] {
+  color: #1e40af;
+}
+
+.toc-appendix-btn {
+  margin-left: auto;
+  padding: 2px 9px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.4;
+  border-radius: 12px;
+  border: 1px solid #94a3b8;
+  background: #fff;
+  color: #475569;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.toc-appendix-btn:hover {
+  border-color: #2563eb;
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+
+.toc-appendix-btn.active {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #fff;
+}
+
+.toc-appendix-btn.active:hover {
+  background: #1e40af;
+  border-color: #1e40af;
+  color: #fff;
+}
+
 .dropdown-toggle.no-caret::after {
   display: none;
 }

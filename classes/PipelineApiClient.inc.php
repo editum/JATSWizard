@@ -42,6 +42,9 @@ class PipelineApiClient {
         if (!empty($options['removeSections'])) {
             $postFields['doc_to_jats_form[remove-sections]'] = implode(' ', $options['removeSections']);
         }
+        if (!empty($options['appendixSections'])) {
+            $postFields['doc_to_jats_form[appendix-sections]'] = implode(' ', $options['appendixSections']);
+        }
         if (!empty($options['ungroupTables'])) {
             $postFields['doc_to_jats_form[ungroup-tables]'] = implode(' ', $options['ungroupTables']);
         }

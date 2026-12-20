@@ -232,6 +232,12 @@ class WizardHandler extends Handler
                         'secs' => (array) json_decode($request->getUserVar('secs')),
                     ]);
                 }
+                if ($request->getUserVar('appendixSecs') !== null) {
+                    $decodedAppSecs = json_decode($request->getUserVar('appendixSecs'), true);
+                    $this->engine->updateMarkedData([
+                        'appendixSecs' => is_array($decodedAppSecs) ? $decodedAppSecs : [],
+                    ]);
+                }
                 if ($request->getUserVar('renamedSecs') !== null) {
                     $renamedSecs = array_filter((array) json_decode($request->getUserVar('renamedSecs')), function ($title) {
                         return trim((string) $title) !== '';
@@ -295,6 +301,12 @@ class WizardHandler extends Handler
                 if (!empty($request->getUserVar('secs'))) {
                     $this->engine->updateMarkedData([
                         'secs' => (array) json_decode($request->getUserVar('secs')),
+                    ]);
+                }
+                if ($request->getUserVar('appendixSecs') !== null) {
+                    $decodedAppSecs = json_decode($request->getUserVar('appendixSecs'), true);
+                    $this->engine->updateMarkedData([
+                        'appendixSecs' => is_array($decodedAppSecs) ? $decodedAppSecs : [],
                     ]);
                 }
                 if ($request->getUserVar('renamedSecs') !== null) {

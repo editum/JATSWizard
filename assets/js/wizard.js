@@ -65,11 +65,21 @@ class Wizard {
     _getSelectedSections() {
         let map = {};
         this.wizard.querySelectorAll('#tableOfContents .selected').forEach(section => {
-            const id = section.id.replace('h-', '');
+            const id = section.dataset.secId || section.id.replace('h-', '');
             const span = section.querySelector('span[contenteditable="true"]');
             map[id] = span ? span.textContent.trim() : section.textContent.trim();
         });
         return map
+    }
+    _getAppendixSections() {
+        let map = {};
+        this.wizard.querySelectorAll('#tableOfContents .is-appendix').forEach(section => {
+            if (section.classList.contains('selected')) return;
+            const id = section.dataset.secId || section.id.replace('h-', '');
+            const span = section.querySelector('span[contenteditable="true"]');
+            map[id] = span ? span.textContent.trim() : section.textContent.trim();
+        });
+        return map;
     }
     _getRenamedSections() {
         let map = {};
@@ -179,6 +189,7 @@ class Wizard {
 
         showLoadingMask('Reconvirtiendo documento...');
         this.selectedSections = sections || this._getSelectedSections();
+        this.appendixSecs = this._getAppendixSections();
         this.renamedSecs = this._getRenamedSections();
         this.hiddenFiguresTables = this._getHiddenFiguresTables();
         this.renamedFiguresTables = this._getRenamedFiguresTables();
@@ -191,6 +202,7 @@ class Wizard {
                 method: 'POST',
                 data: {
                     secs: JSON.stringify(this.selectedSections),
+                    appendixSecs: JSON.stringify(this.appendixSecs),
                     renamedSecs: JSON.stringify(this.renamedSecs),
                     hiddenFiguresTables: JSON.stringify(this.hiddenFiguresTables),
                     renamedFiguresTables: JSON.stringify(this.renamedFiguresTables),
@@ -219,6 +231,7 @@ class Wizard {
         const markedData = await $.ajax({ url: this.engineUrl + "&op=markedData", method: 'GET', dataType: 'json' });
         this.csl = markedData.csl || [];
         this.secs = markedData.secs || [];
+        this.appendixSecs = (markedData.appendixSecs && !Array.isArray(markedData.appendixSecs)) ? markedData.appendixSecs : {};
         this.renamedSecs = markedData.renamedSecs || {};
         this.hiddenFiguresTables = markedData.hiddenFiguresTables || {};
         this.renamedFiguresTables = markedData.renamedFiguresTables || {};
@@ -242,6 +255,12 @@ class Wizard {
         carouselEl.appendChild(this._createCarouselHTML(this.figures));
 
         this._updateFiguresCounter();
+        const tocEl = this.wizard.querySelector('#tableOfContents');
+        if (tocEl && this.xml) {
+            this.index = this._extractIndexFromJATS();
+            tocEl.innerHTML = '';
+            tocEl.appendChild(this._convertIndexToHTML(this.index));
+        }
         $('#referenceCards').html(this._generateReferenceForms(this.csl));
         $('#articleText').html(this._xmlToHTML(this.xml));
         this._setTooltipsListeners();
@@ -707,6 +726,7 @@ class Wizard {
             const form = document.getElementById('update-doc-form');
             const stateFields = {
                 secs: JSON.stringify(this._getSelectedSections()),
+                appendixSecs: JSON.stringify(this._getAppendixSections()),
                 renamedSecs: JSON.stringify(this._getRenamedSections()),
                 hiddenFiguresTables: JSON.stringify(this._getHiddenFiguresTables()),
                 renamedFiguresTables: JSON.stringify(this._getRenamedFiguresTables()),
@@ -1062,12 +1082,13 @@ class Wizard {
         const index = [];
 
         function parseSection(sectionElement, level = 1) {
-            const titleElement = sectionElement.querySelector("title");
+            const titleElement = sectionElement.querySelector(":scope > title");
             if (titleElement) {
                 index.push({
                     level: level,
                     title: titleElement.textContent.trim(),
-                    id: sectionElement.getAttribute("id") || null
+                    id: sectionElement.getAttribute("id") || null,
+                    isAppendix: false
                 });
             }
 
@@ -1077,6 +1098,56 @@ class Wizard {
 
         const sections = this.xml.querySelectorAll("body > sec");
         sections.forEach(section => parseSection(section));
+
+        // Also include appendices in <back><app-group><app> so users can inspect, rename, or unmark them
+        const appendixEntries = Object.entries(this.appendixSecs || {});
+        const usedSecIds = new Set();
+        const apps = this.xml.querySelectorAll("back > app-group > app");
+        apps.forEach((appEl, idx) => {
+            const appId = appEl.getAttribute("id") || `app${idx + 1}`;
+            const labelEl = appEl.querySelector(":scope > label");
+            const titleEl = appEl.querySelector(":scope > title");
+            const labelText = labelEl ? labelEl.textContent.trim() : "";
+            const titleText = titleEl ? titleEl.textContent.trim() : "";
+            let displayTitle = "";
+            if (labelText && titleText) {
+                const sep = /[.:–—-]$/.test(labelText) ? " " : ". ";
+                displayTitle = labelText + sep + titleText;
+            } else {
+                displayTitle = labelText || titleText || appId;
+            }
+
+            // Resolve original body secId from marked_data.appendixSecs (match by title first, then order)
+            let origSecId = null;
+            for (const [sId, sTitle] of appendixEntries) {
+                if (!usedSecIds.has(sId) && String(sTitle).trim() === displayTitle) {
+                    origSecId = sId;
+                    break;
+                }
+            }
+            if (!origSecId) {
+                for (const [sId] of appendixEntries) {
+                    if (!usedSecIds.has(sId)) {
+                        origSecId = sId;
+                        break;
+                    }
+                }
+            }
+            if (origSecId) {
+                usedSecIds.add(origSecId);
+            }
+
+            index.push({
+                level: 1,
+                title: displayTitle,
+                id: appId,
+                secId: origSecId || appId,
+                isAppendix: true
+            });
+
+            const subsections = appEl.querySelectorAll(":scope > sec");
+            subsections.forEach(subsection => parseSection(subsection, 2));
+        });
 
         return index;
     }
@@ -1125,6 +1196,9 @@ class Wizard {
         index.forEach(item => {
             const heading = document.createElement(`h${Math.min(item.level, 6)}`); // Máximo h6
             heading.id = 'h-' + item.id;
+            if (item.secId) {
+                heading.dataset.secId = item.secId;
+            }
 
             const titleSpan = document.createElement('span');
             titleSpan.textContent = item.title;
@@ -1143,24 +1217,56 @@ class Wizard {
                 const checkbox = document.createElement("input");
                 checkbox.type = "checkbox";
 
+                const appBtn = document.createElement("button");
+                appBtn.type = "button";
+                appBtn.className = "toc-appendix-btn";
+                appBtn.textContent = (window.WIZARD_I18N && window.WIZARD_I18N.appendixToggle) || "Apéndice";
+                appBtn.title = (window.WIZARD_I18N && window.WIZARD_I18N.appendixToggleHint) || "Marcar como apéndice (se moverá tras las referencias en <back>)";
+
+                const setAppendixVisual = (active) => {
+                    heading.classList.toggle("is-appendix", active);
+                    appBtn.classList.toggle("active", active);
+                    appBtn.setAttribute("aria-pressed", active ? "true" : "false");
+                };
+
                 checkbox.addEventListener("change", () => {
                     heading.classList.toggle("selected", checkbox.checked);
-                    if (this._getSelectedSections() != this.selectedSections) {
-                        this.setDirty(true);
+                    if (checkbox.checked && heading.classList.contains("is-appendix")) {
+                        setAppendixVisual(false);
                     }
+                    this.setDirty(true);
                 });
 
-                if (PRE_SELECTED_TITLES[item.title] || item.checked) {
+                appBtn.addEventListener("click", () => {
+                    const nextState = !heading.classList.contains("is-appendix");
+                    setAppendixVisual(nextState);
+                    if (nextState && checkbox.checked) {
+                        checkbox.checked = false;
+                        heading.classList.remove("selected");
+                    }
+                    this.setDirty(true);
+                });
+
+                const isPreselectedHidden = !!PRE_SELECTED_TITLES[item.title] && !item.isAppendix;
+                const isAppendixActive = !!item.isAppendix || (this.appendixSecs && Object.prototype.hasOwnProperty.call(this.appendixSecs, item.secId || item.id));
+
+                if (isPreselectedHidden || item.checked) {
                     heading.classList.add("selected");
                     checkbox.checked = true;
-                    if (PRE_SELECTED_TITLES[item.title]) {
+                    if (isPreselectedHidden && !item.checked) {
                         this.setDirty(true);
-                        this.wizard.querySelector('.auto-select-disclaimer').style.display = 'block';
+                        const disclaimer = this.wizard.querySelector('.auto-select-disclaimer');
+                        if (disclaimer) disclaimer.style.display = 'block';
                     }
+                } else if (isAppendixActive) {
+                    setAppendixVisual(true);
+                } else {
+                    setAppendixVisual(false);
                 }
 
                 heading.appendChild(checkbox);
                 heading.appendChild(titleSpan);
+                heading.appendChild(appBtn);
             } else {
                 heading.appendChild(titleSpan);
             }
@@ -2465,6 +2571,46 @@ class Wizard {
                 htmlContainer.appendChild(converted instanceof DocumentFragment ? converted : converted);
             }
         });
+
+        // Also render appendices in <back><app-group><app> so citations inside them can be reviewed
+        const apps = xmlDoc.querySelectorAll('back > app-group > app');
+        if (apps.length > 0) {
+            const appSection = document.createElement('div');
+            appSection.className = 'wizard-appendices-preview';
+            const hr = document.createElement('hr');
+            appSection.appendChild(hr);
+            apps.forEach(appEl => {
+                const appBox = document.createElement('div');
+                const labelEl = appEl.querySelector(':scope > label');
+                const titleEl = appEl.querySelector(':scope > title');
+                const labelText = labelEl ? labelEl.textContent.trim() : '';
+                const titleText = titleEl ? titleEl.textContent.trim() : '';
+                if (labelText || titleText) {
+                    const heading = document.createElement('h1');
+                    if (labelText && titleText) {
+                        const sep = /[.:–—-]$/.test(labelText) ? ' ' : '. ';
+                        heading.textContent = labelText + sep + titleText;
+                    } else {
+                        heading.textContent = labelText || titleText;
+                    }
+                    appBox.appendChild(heading);
+                }
+                Array.from(appEl.childNodes).forEach(child => {
+                    if (child.nodeType === Node.ELEMENT_NODE) {
+                        const tag = child.tagName.toLowerCase();
+                        if (tag === 'label' || tag === 'title') return;
+                        if (tag === 'sec') {
+                            appBox.appendChild(processSec(child, 2));
+                            return;
+                        }
+                    }
+                    const converted = convertNode(child);
+                    appBox.appendChild(converted instanceof DocumentFragment ? converted : converted);
+                });
+                appSection.appendChild(appBox);
+            });
+            htmlContainer.appendChild(appSection);
+        }
 
         // Normalizar el resultado final
         htmlContainer.normalize();

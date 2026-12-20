@@ -161,7 +161,8 @@ class JATSFront extends DOMDocument
 	 * 2. Decodifica entidades HTML a sus equivalentes UTF-8 reales (ej. &nbsp; a U+00A0)
 	 * 3. Re-codifica caracteres especiales XML (<, >, &, ', ")
 	 */
-	private function cleanOjsText($text, $stripTags = true) {
+	private function cleanOjsText($text, $stripTags = true)
+	{
 		$text = (string) $text;
 		if ($stripTags) {
 			$text = strip_tags($text);
@@ -225,7 +226,7 @@ class JATSFront extends DOMDocument
 			$journaltranstitleGroup->appendChild($journaltransTitle);
 		}
 
-		$abbrevjournalTitle = $this->createElement("abbrev-journal-title", $this->cleanOjsText((string)$journalAbbreviation)); //Paco Gil: OK <abbrev-journal-title
+		$abbrevjournalTitle = $this->createElement("abbrev-journal-title", $this->cleanOjsText((string) $journalAbbreviation)); //Paco Gil: OK <abbrev-journal-title
 		$abbrevjournalTitle->setAttribute("abbrev-type", "publisher");
 		$journaltitleGroup->appendChild($abbrevjournalTitle);
 
@@ -974,90 +975,247 @@ class JATSFront extends DOMDocument
 		}
 	}
 
-		public function renameSections($renamedSecs)
-		{
-			if (empty($renamedSecs)) {
-				return;
+	public function renameSections($renamedSecs, $scieloMode = false)
+	{
+		if (empty($renamedSecs)) {
+			return;
+		}
+		$xpath = new DOMXPath($this);
+		foreach ($renamedSecs as $id => $newTitle) {
+			$newTitle = trim((string) $newTitle);
+			if ($newTitle === '') {
+				continue;
 			}
-			$xpath = new DOMXPath($this);
-			foreach ($renamedSecs as $id => $newTitle) {
-				if (trim((string) $newTitle) === '') {
-					continue;
-				}
-				$nodes = $xpath->query("//sec[@id='" . $id . "']/title");
-				foreach ($nodes as $node) {
+			$safeId = str_replace("'", "", (string) $id);
+			$secTitles = $xpath->query("//sec[@id='" . $safeId . "']/title");
+			if ($secTitles && $secTitles->length > 0) {
+				foreach ($secTitles as $node) {
 					$node->nodeValue = htmlspecialchars($newTitle, ENT_XML1, 'UTF-8');
 				}
+				continue;
 			}
-		}
-
-		public function removeFiguresTables($ids)
-		{
-			if (empty($ids)) {
-				return;
-			}
-			$xpath = new DOMXPath($this);
-			foreach ($ids as $id) {
-				$nodes = $xpath->query("//*[@id='" . $id . "']");
-				foreach ($nodes as $node) {
-					if ($node->parentNode) {
-						$node->parentNode->removeChild($node);
-					}
+			$appNodes = $xpath->query("//app[@id='" . $safeId . "']");
+			if ($appNodes && $appNodes->length > 0) {
+				foreach ($appNodes as $appEl) {
+					$this->setAppendixHeading($appEl, $newTitle, (bool) $scieloMode);
 				}
 			}
 		}
+	}
 
-		public function renameFiguresTables($renamedItems)
-		{
-			if (empty($renamedItems)) {
-				return;
+	/**
+	 * Fallback helper to move body sections to <back><app-group><app> when IDs were
+	 * re-matched by title after uploading a revised DOCX.
+	 *
+	 * @param array $sectionIds
+	 * @param bool $scieloMode
+	 */
+	public function moveSectionsToAppendices($sectionIds, $scieloMode = false)
+	{
+		$targetIds = array_values(array_unique(array_filter(array_map('trim', (array) $sectionIds), function ($id) {
+			return $id !== '';
+		})));
+		if (empty($targetIds)) {
+			return;
+		}
+		$targetSet = array_flip($targetIds);
+		$xpath = new DOMXPath($this);
+		$articleEl = $xpath->query('//article')->item(0);
+		if (!$articleEl) {
+			return;
+		}
+
+		$sectionsToMove = [];
+		$bodySecs = $xpath->query('./body/sec[@id]', $articleEl);
+		if ($bodySecs) {
+			foreach ($bodySecs as $sec) {
+				if (isset($targetSet[$sec->getAttribute('id')])) {
+					$sectionsToMove[] = $sec;
+				}
 			}
-			$xpath = new DOMXPath($this);
-			foreach ($renamedItems as $id => $newTitle) {
-				if (trim((string) $newTitle) === '') {
+		}
+		if (empty($sectionsToMove)) {
+			return;
+		}
+
+		$backEl = $xpath->query('./back', $articleEl)->item(0);
+		if (!$backEl) {
+			$backEl = $this->createElement('back');
+			$articleEl->appendChild($backEl);
+		}
+		$appGroupEl = $xpath->query('./app-group', $backEl)->item(0);
+		if (!$appGroupEl) {
+			$appGroupEl = $this->createElement('app-group');
+			$backEl->appendChild($appGroupEl);
+		}
+
+		$existingIds = [];
+		foreach ($xpath->query('//*[@id]') as $n) {
+			$existingIds[$n->getAttribute('id')] = true;
+		}
+		$nextNum = 1;
+		$idMap = [];
+
+		foreach ($sectionsToMove as $sec) {
+			$oldId = $sec->getAttribute('id');
+			while (isset($existingIds['app' . $nextNum])) {
+				$nextNum++;
+			}
+			$appId = 'app' . $nextNum;
+			$existingIds[$appId] = true;
+			$nextNum++;
+
+			$appEl = $this->createElement('app');
+			$appEl->setAttribute('id', $appId);
+
+			$titleNode = $xpath->query('./title', $sec)->item(0);
+			if ($titleNode) {
+				$this->setAppendixHeading($appEl, trim($titleNode->textContent), (bool) $scieloMode);
+			}
+
+			$children = [];
+			foreach ($sec->childNodes as $child) {
+				if ($child !== $titleNode) {
+					$children[] = $child;
+				}
+			}
+			foreach ($children as $child) {
+				$appEl->appendChild($child);
+			}
+
+			$appGroupEl->appendChild($appEl);
+			if ($sec->parentNode) {
+				$sec->parentNode->removeChild($sec);
+			}
+			$idMap[$oldId] = $appId;
+		}
+
+		foreach ($idMap as $oldId => $appId) {
+			$safeOld = str_replace("'", "", $oldId);
+			foreach ($xpath->query("//xref[@rid='" . $safeOld . "']") as $xref) {
+				$xref->setAttribute('rid', $appId);
+				$xref->setAttribute('ref-type', 'app');
+			}
+		}
+	}
+
+	/**
+	 * Sets JATS / SciELO compliant <label> and/or <title> at the start of an <app> element.
+	 */
+	private function setAppendixHeading($appEl, $rawTitle, $scieloMode = false)
+	{
+		$xpath = new DOMXPath($this);
+		foreach ($xpath->query('./label | ./title', $appEl) as $old) {
+			if ($old->parentNode) {
+				$old->parentNode->removeChild($old);
+			}
+		}
+
+		$firstChild = $appEl->firstChild;
+		$insertBeforeFirst = function ($node) use ($appEl, &$firstChild) {
+			if ($firstChild) {
+				$appEl->insertBefore($node, $firstChild);
+			} else {
+				$appEl->appendChild($node);
+			}
+		};
+
+		$rawTitle = trim((string) $rawTitle);
+		if ($rawTitle === '') {
+			return;
+		}
+
+		if (preg_match('/^(?i:ap[eéê]ndice|appendix|annexe|anexo)(?:\s+(?:[A-Z](?:\.\d+)*|\d+(?:\.\d+)*|[IVXLCDM]+))?(?=$|[\s.:–—-])/u', $rawTitle, $m)) {
+			$labelText = trim($m[0]);
+			$rest = trim(ltrim(trim(substr($rawTitle, strlen($m[0]))), " \t.:–—-"));
+
+			$labelEl = $this->createElement('label');
+			$labelEl->appendChild($this->createTextNode($labelText));
+			$insertBeforeFirst($labelEl);
+
+			if ($rest !== '') {
+				$titleEl = $this->createElement('title');
+				$titleEl->appendChild($this->createTextNode($rest));
+				$insertBeforeFirst($titleEl);
+			}
+		} elseif ($scieloMode) {
+			$labelEl = $this->createElement('label');
+			$labelEl->appendChild($this->createTextNode($rawTitle));
+			$insertBeforeFirst($labelEl);
+		} else {
+			$titleEl = $this->createElement('title');
+			$titleEl->appendChild($this->createTextNode($rawTitle));
+			$insertBeforeFirst($titleEl);
+		}
+	}
+
+	public function removeFiguresTables($ids)
+	{
+		if (empty($ids)) {
+			return;
+		}
+		$xpath = new DOMXPath($this);
+		foreach ($ids as $id) {
+			$nodes = $xpath->query("//*[@id='" . $id . "']");
+			foreach ($nodes as $node) {
+				if ($node->parentNode) {
+					$node->parentNode->removeChild($node);
+				}
+			}
+		}
+	}
+
+	public function renameFiguresTables($renamedItems)
+	{
+		if (empty($renamedItems)) {
+			return;
+		}
+		$xpath = new DOMXPath($this);
+		foreach ($renamedItems as $id => $newTitle) {
+			if (trim((string) $newTitle) === '') {
+				continue;
+			}
+			$safeTitle = htmlspecialchars($newTitle, ENT_XML1, 'UTF-8');
+			$nodes = $xpath->query("//*[@id='" . $id . "']");
+			foreach ($nodes as $node) {
+				// Standard JATS structure: ./caption/title
+				$captionTitleNodes = $xpath->query("./caption/title", $node);
+				if ($captionTitleNodes->length > 0) {
+					foreach ($captionTitleNodes as $titleNode) {
+						$titleNode->nodeValue = $safeTitle;
+					}
 					continue;
 				}
-				$safeTitle = htmlspecialchars($newTitle, ENT_XML1, 'UTF-8');
-				$nodes = $xpath->query("//*[@id='" . $id . "']");
-				foreach ($nodes as $node) {
-					// Standard JATS structure: ./caption/title
-					$captionTitleNodes = $xpath->query("./caption/title", $node);
-					if ($captionTitleNodes->length > 0) {
-						foreach ($captionTitleNodes as $titleNode) {
-							$titleNode->nodeValue = $safeTitle;
-						}
-						continue;
-					}
 
-					// Legacy fallback: direct ./title
-					$directTitleNodes = $xpath->query("./title", $node);
-					if ($directTitleNodes->length > 0) {
-						foreach ($directTitleNodes as $titleNode) {
-							$titleNode->nodeValue = $safeTitle;
-						}
-						continue;
+				// Legacy fallback: direct ./title
+				$directTitleNodes = $xpath->query("./title", $node);
+				if ($directTitleNodes->length > 0) {
+					foreach ($directTitleNodes as $titleNode) {
+						$titleNode->nodeValue = $safeTitle;
 					}
+					continue;
+				}
 
-					// Create <caption><title> inside <fig>, <table-wrap>, or <table-wrap-group>
-					$captionNode = $xpath->query("./caption", $node)->item(0);
-					if (!$captionNode) {
-						$captionNode = $this->createElement("caption");
-						$labelNodes = $xpath->query("./label", $node);
-						if ($labelNodes->length > 0) {
-							$node->insertBefore($captionNode, $labelNodes->item(0)->nextSibling);
-						} else {
-							$node->insertBefore($captionNode, $node->firstChild);
-						}
-					}
-					$titleElement = $this->createElement("title", $safeTitle);
-					if ($captionNode->firstChild) {
-						$captionNode->insertBefore($titleElement, $captionNode->firstChild);
+				// Create <caption><title> inside <fig>, <table-wrap>, or <table-wrap-group>
+				$captionNode = $xpath->query("./caption", $node)->item(0);
+				if (!$captionNode) {
+					$captionNode = $this->createElement("caption");
+					$labelNodes = $xpath->query("./label", $node);
+					if ($labelNodes->length > 0) {
+						$node->insertBefore($captionNode, $labelNodes->item(0)->nextSibling);
 					} else {
-						$captionNode->appendChild($titleElement);
+						$node->insertBefore($captionNode, $node->firstChild);
 					}
+				}
+				$titleElement = $this->createElement("title", $safeTitle);
+				if ($captionNode->firstChild) {
+					$captionNode->insertBefore($titleElement, $captionNode->firstChild);
+				} else {
+					$captionNode->appendChild($titleElement);
 				}
 			}
 		}
+	}
 
 		/**
 		 * Updates detected note text on <fig> (caption/p), <table-wrap> (table-wrap-foot/p),

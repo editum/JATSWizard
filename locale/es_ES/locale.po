@@ -397,3 +397,12 @@ msgstr "Nota"
 
 msgid "plugins.generic.jatsWizard.wizard.attribLabel"
 msgstr "Fuente"
+
+msgid "plugins.generic.jatsWizard.wizard.appendixToggle"
+msgstr "Apéndice"
+
+msgid "plugins.generic.jatsWizard.wizard.appendixToggleHint"
+msgstr "Marcar esta sección como apéndice (se moverá a <back> tras las referencias)"
+
+msgid "plugins.generic.jatsWizard.wizard.appendicesHeading"
+msgstr "Apéndices"

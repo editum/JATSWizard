@@ -641,6 +641,9 @@ class WizardEngine
             'titleLabel',
             'noteLabel',
             'attribLabel',
+            'appendixToggle',
+            'appendixToggleHint',
+            'appendicesHeading',
         ];
         $wizardI18n = [];
         foreach ($wizardI18nKeys as $i18nKey) {
@@ -715,6 +718,20 @@ class WizardEngine
         $options['automarkSetTablesTitles'] = !empty($opts['automarkSetTablesTitles']);
         $options['automarkSetTitlesReferences'] = !empty($opts['automarkSetTitlesReferences']);
         $options['frontXmlFile'] = $workdir . '/src/front.xml';
+        $appendixSecs = (array) ($marked['appendixSecs'] ?? []);
+        $appendixSecIds = array_values(array_unique(array_filter(array_map('trim', array_keys($appendixSecs)), function ($id) {
+            return $id !== '';
+        })));
+        // Exclude any section currently marked for removal
+        if (!empty($secs)) {
+            $removedIds = array_flip(array_keys($secs));
+            $appendixSecIds = array_values(array_filter($appendixSecIds, function ($id) use ($removedIds) {
+                return !isset($removedIds[$id]);
+            }));
+        }
+        if (!empty($appendixSecIds)) {
+            $options['appendixSections'] = $appendixSecIds;
+        }
         $ungroupedTableGroups = array_values(array_unique(array_filter(array_map('trim', (array) ($marked['ungroupedTableGroups'] ?? [])), function ($id) {
             return $id !== '';
         })));
@@ -779,11 +796,45 @@ class WizardEngine
                     $jats->removeSections(array_keys($secs));
                 }
 
+                if (!empty($appendixSecs)) {
+                    $xpath = new DOMXPath($jats);
+                    $remappedAppendices = [];
+                    $needsLocalMove = [];
+                    foreach ($appendixSecs as $oldId => $oldTitle) {
+                        // If the section is still inside <body> under a different ID (e.g. after uploading a revised DOCX),
+                        // re-match by title so it gets converted to <app> cleanly.
+                        $bodyNodes = $xpath->query("//body/sec");
+                        $matchedId = null;
+                        foreach ($bodyNodes as $node) {
+                            $titleNode = $xpath->query("./title", $node)->item(0);
+                            if ($titleNode && trim($titleNode->textContent) === trim((string) $oldTitle)) {
+                                $candidateId = $node->getAttribute('id');
+                                if ($candidateId) {
+                                    $matchedId = $candidateId;
+                                    break;
+                                }
+                            }
+                        }
+                        if ($matchedId !== null) {
+                            $remappedAppendices[$matchedId] = $oldTitle;
+                            $needsLocalMove[] = $matchedId;
+                        } else {
+                            $remappedAppendices[$oldId] = $oldTitle;
+                        }
+                    }
+                    if ($remappedAppendices !== $appendixSecs) {
+                        $this->updateMarkedData(['appendixSecs' => $remappedAppendices]);
+                    }
+                    if (!empty($needsLocalMove)) {
+                        $jats->moveSectionsToAppendices($needsLocalMove, $this->isScieloEnabled());
+                    }
+                }
+
                 $renamedSecs = array_filter((array) ($marked['renamedSecs'] ?? []), function ($title) {
                     return trim((string) $title) !== '';
                 });
                 if (!empty($renamedSecs)) {
-                    $jats->renameSections($renamedSecs);
+                    $jats->renameSections($renamedSecs, $this->isScieloEnabled());
                 }
 
                 $hiddenFiguresTables = $marked['hiddenFiguresTables'] ?? [];
