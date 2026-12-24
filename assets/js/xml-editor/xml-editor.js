@@ -1262,15 +1262,22 @@
                 this._enterEditMode(xmlEl, wrap, contentSpan, true, innerMap);
             });
 
-            const pill = document.createElement('span');
-            pill.className = 'xe-inline-pill';
+            const tagLower = xmlEl.nodeName.toLowerCase();
+            const isCompactLink = (tagLower === 'ext-link' || tagLower === 'xref' || tagLower === 'uri');
             const fullTag = this._formatTagLabel(xmlEl, false);
-            const pillText = document.createElement('span');
-            pillText.className = 'xe-inline-pill-text';
-            pillText.textContent = fullTag;
-            pillText.title = fullTag;
-            pill.appendChild(pillText);
-            pill.appendChild(this._createMenuButton(xmlEl));
+
+            const pill = document.createElement('span');
+            pill.className = 'xe-inline-pill' + (isCompactLink ? ' xe-inline-pill-compact' : '');
+            if (!isCompactLink) {
+                const pillText = document.createElement('span');
+                pillText.className = 'xe-inline-pill-text';
+                pillText.textContent = fullTag;
+                pillText.title = fullTag;
+                pill.appendChild(pillText);
+            }
+            const menuBtn = this._createMenuButton(xmlEl);
+            menuBtn.title = fullTag;
+            pill.appendChild(menuBtn);
 
             wrap.appendChild(contentSpan);
             wrap.appendChild(pill);
