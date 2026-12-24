@@ -789,6 +789,23 @@ body a {
   box-shadow: var(--wiz-shadow-sm);
   line-height: 1.7;
   color: var(--wiz-text);
+  overflow-x: auto;
+}
+
+#articleText img,
+#articleText svg,
+#articleText figure {
+  max-width: 100%;
+  height: auto;
+}
+
+#articleText figure {
+  margin: 1rem 0;
+}
+
+#articleText figure img {
+  display: block;
+  margin: 0 auto;
 }
 
 #articleText p {
