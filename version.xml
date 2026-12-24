@@ -14,8 +14,8 @@
 <version>
 	<application>jatsWizard</application>
 	<type>plugins.generic</type>
-	<release>1.2.0</release>
-	<date>2026-10-03</date>
+	<release>1.3.0</release>
+	<date>2026-12-24</date>
 	<lazy-load>1</lazy-load>
 	<class>JatsWizardPlugin</class>
 </version>

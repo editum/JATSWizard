@@ -289,24 +289,76 @@ class JatsWizardPlugin extends GenericPlugin
 		return $request->getBaseUrl() . '/lib/pkp/lib/vendor/components/jquery/jquery' . $min . '.js';
 	}
 
+	/** @var string|null Cached asset cache-buster version */
+	private $_assetVersionCache = null;
+
 	/**
-	 * Returns the plugin release version from version.xml for asset cache-busting.
+	 * Returns the plugin release version from version.xml.
+	 *
+	 * @return string
+	 */
+	public function getPluginVersion()
+	{
+		$versionXmlPath = $this->getPluginPath() . '/version.xml';
+		if (is_file($versionXmlPath)) {
+			$versionXml = @simplexml_load_file($versionXmlPath);
+			if ($versionXml && isset($versionXml->release)) {
+				return trim((string) $versionXml->release);
+			}
+		}
+		return '1.0.0';
+	}
+
+	/**
+	 * Returns a cache-busting token combining version.xml `<release>` with the
+	 * latest modification timestamp across CSS/JS assets, so both version bumps
+	 * and direct asset updates automatically invalidate browser caches.
+	 *
+	 * @return string
+	 */
+	public function getAssetVersion()
+	{
+		if ($this->_assetVersionCache !== null) {
+			return $this->_assetVersionCache;
+		}
+		$release = $this->getPluginVersion();
+		$maxMtime = 0;
+		$assetsDir = $this->getPluginPath() . '/assets';
+		if (is_dir($assetsDir)) {
+			foreach (['css', 'js', 'lens'] as $sub) {
+				$dir = $assetsDir . '/' . $sub;
+				if (!is_dir($dir)) {
+					continue;
+				}
+				$it = new RecursiveIteratorIterator(
+					new RecursiveDirectoryIterator($dir, RecursiveDirectoryIterator::SKIP_DOTS)
+				);
+				foreach ($it as $file) {
+					if (!$file->isFile()) {
+						continue;
+					}
+					$ext = strtolower($file->getExtension());
+					if ($ext === 'css' || $ext === 'js') {
+						$mt = (int) $file->getMTime();
+						if ($mt > $maxMtime) {
+							$maxMtime = $mt;
+						}
+					}
+				}
+			}
+		}
+		$this->_assetVersionCache = $maxMtime > 0 ? ($release . '.' . $maxMtime) : $release;
+		return $this->_assetVersionCache;
+	}
+
+	/**
+	 * Returns the plugin asset version for cache-busting.
 	 *
 	 * @return string
 	 */
 	private function _getPluginVersion()
 	{
-		if (defined('JATSWIZARD_VERSION')) {
-			return (string) JATSWIZARD_VERSION;
-		}
-		$versionXmlPath = $this->getPluginPath() . '/version.xml';
-		if (file_exists($versionXmlPath)) {
-			$versionXml = @simplexml_load_file($versionXmlPath);
-			if ($versionXml && isset($versionXml->release)) {
-				return (string) $versionXml->release;
-			}
-		}
-		return '1.0.0';
+		return $this->getAssetVersion();
 	}
 
 	/**
