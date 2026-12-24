@@ -60,21 +60,27 @@ class JatsWizardPlugin extends GenericPlugin
 		}
 		return parent::manage($args, $request);
 	}
-	public function settings($args, $request)
+	public function settings($args, $request, $errorMessage = null)
 	{
 		$templateMgr = TemplateManager::getManager($request);
 
 		$context = $request->getContext();
+		$contextId = $context ? $context->getId() : CONTEXT_ID_NONE;
 
-		$pipelineUrl = $this->getSetting($context->getId(), 'pipelineUrl');
+		$pipelineUrl = $this->getSetting($contextId, 'pipelineUrl');
 		if ($pipelineUrl === null) {
 			$pipelineUrl = 'http://fiber22.um.es:8000';
 		}
-		$templateMgr->assign([
-			'pipelineUrl' => $pipelineUrl
-		]);
+		$enableXmlGalleyViewer = (bool) $this->getSetting($contextId, 'enableXmlGalleyViewer');
+		$conflictingXmlViewers = $this->_getActiveConflictingXmlViewerPlugins($contextId);
 
-		$templateMgr->assign('pluginName', $this->getName());
+		$templateMgr->assign([
+			'pipelineUrl' => $pipelineUrl,
+			'enableXmlGalleyViewer' => $enableXmlGalleyViewer,
+			'conflictingXmlViewers' => $conflictingXmlViewers,
+			'settingsError' => $errorMessage,
+			'pluginName' => $this->getName(),
+		]);
 
 		return new JSONMessage(
 			true,
@@ -86,17 +92,145 @@ class JatsWizardPlugin extends GenericPlugin
 	public function saveSettings($args, $request)
 	{
 		$context = $request->getContext();
+		$contextId = $context ? $context->getId() : CONTEXT_ID_NONE;
 
-		$pipelineUrl = $request->getUserVar('pipelineUrl');
+		$pipelineUrl = trim((string) $request->getUserVar('pipelineUrl'));
+		$enableXmlGalleyViewer = !empty($request->getUserVar('enableXmlGalleyViewer'));
+
+		if ($enableXmlGalleyViewer) {
+			$conflicts = $this->_getActiveConflictingXmlViewerPlugins($contextId);
+			if (!empty($conflicts)) {
+				$names = array_map(function ($item) {
+					return $item['displayName'];
+				}, $conflicts);
+				$errorMsg = __('plugins.generic.jatsWizard.settings.xmlViewerConflictError', [
+					'plugins' => implode(', ', $names),
+				]);
+				return $this->settings($args, $request, $errorMsg);
+			}
+		}
 
 		$this->updateSetting(
-			$context->getId(),
+			$contextId,
 			'pipelineUrl',
 			$pipelineUrl,
 			'string'
 		);
+		$this->updateSetting(
+			$contextId,
+			'enableXmlGalleyViewer',
+			$enableXmlGalleyViewer,
+			'bool'
+		);
 
 		return new JSONMessage(true);
+	}
+
+	/**
+	 * Detect active XML galley viewer plugins installed in the current journal
+	 * (e.g. lensGalley, lensGalleyBits, jatsParser, xmlGalley) that would conflict
+	 * with JATSWizard acting as the frontend XML galley viewer.
+	 *
+	 * @param int $contextId
+	 * @return array<int, array{name: string, displayName: string}>
+	 */
+	protected function _getActiveConflictingXmlViewerPlugins($contextId)
+	{
+		$knownNames = [
+			'lensgalleyplugin',
+			'lensgalley',
+			'lensgalleybitsplugin',
+			'lensgalleybits',
+			'jatsparserplugin',
+			'jatsparser',
+			'xmlgalleyplugin',
+			'xmlgalley',
+			'jatsgalleyplugin',
+			'jatsgalley',
+			'nlmxmlgalleyplugin',
+		];
+		$nonXmlViewers = [
+			strtolower((string) $this->getName()),
+			'pdfjsviewerplugin',
+			'htmlarticlegalleyplugin',
+		];
+
+		$conflicts = [];
+		$seen = [];
+
+		try {
+			$genericPlugins = PluginRegistry::loadCategory('generic', false, $contextId);
+			if (is_array($genericPlugins)) {
+				foreach ($genericPlugins as $plugin) {
+					if (!is_object($plugin) || !method_exists($plugin, 'getName')) {
+						continue;
+					}
+					$nameLower = strtolower((string) $plugin->getName());
+					$classLower = strtolower(get_class($plugin));
+					if (in_array($nameLower, $nonXmlViewers, true)) {
+						continue;
+					}
+					$isEnabled = method_exists($plugin, 'getEnabled') && $plugin->getEnabled($contextId);
+					if (!$isEnabled) {
+						continue;
+					}
+					$isKnownXmlViewer = in_array($nameLower, $knownNames, true)
+						|| in_array($classLower, $knownNames, true)
+						|| preg_match('/lens.*galley|xml.*galley|jats.*parser|jats.*galley/i', $nameLower)
+						|| preg_match('/lens.*galley|xml.*galley|jats.*parser|jats.*galley/i', $classLower);
+					if ($isKnownXmlViewer && !isset($seen[$nameLower])) {
+						$seen[$nameLower] = true;
+						$displayName = method_exists($plugin, 'getDisplayName')
+							? (string) $plugin->getDisplayName()
+							: (string) $plugin->getName();
+						$conflicts[] = [
+							'name' => (string) $plugin->getName(),
+							'displayName' => $displayName,
+						];
+					}
+				}
+			}
+		} catch (Throwable $e) {
+			self::log('WARNING', 'Failed inspecting installed generic plugins for XML viewer conflicts', [
+				'error' => $e->getMessage(),
+			]);
+		}
+
+		// Also inspect hooks already registered on ArticleHandler::view::galley as fallback
+		try {
+			$galleyHooks = HookRegistry::getHooks('ArticleHandler::view::galley');
+			if (is_array($galleyHooks)) {
+				foreach ($galleyHooks as $callbacks) {
+					if (!is_array($callbacks)) {
+						continue;
+					}
+					foreach ($callbacks as $callback) {
+						if (!is_array($callback) || !isset($callback[0]) || !is_object($callback[0])) {
+							continue;
+						}
+						$obj = $callback[0];
+						$nameLower = method_exists($obj, 'getName') ? strtolower((string) $obj->getName()) : strtolower(get_class($obj));
+						if (in_array($nameLower, $nonXmlViewers, true) || isset($seen[$nameLower])) {
+							continue;
+						}
+						if (preg_match('/lens|xml|jats/i', $nameLower) || preg_match('/lens|xml|jats/i', get_class($obj))) {
+							$seen[$nameLower] = true;
+							$displayName = method_exists($obj, 'getDisplayName')
+								? (string) $obj->getDisplayName()
+								: get_class($obj);
+							$conflicts[] = [
+								'name' => method_exists($obj, 'getName') ? (string) $obj->getName() : get_class($obj),
+								'displayName' => $displayName,
+							];
+						}
+					}
+				}
+			}
+		} catch (Throwable $e) {
+			// Non-fatal fallback
+		}
+
+		return $conflicts;
 	}
 
 	/**
@@ -119,10 +253,307 @@ class JatsWizardPlugin extends GenericPlugin
 				HookRegistry::register('Schema::get::publication', array($this, 'addToPublicationSchema'));
 				HookRegistry::register('Form::config::before', array($this, 'addElocationFieldToIssueEntryForm'));
 				$this->_registerTemplateResource();
+
+				$contextId = ($mainContextId === null) ? $this->getCurrentContextId() : $mainContextId;
+				if ((bool) $this->getSetting($contextId, 'enableXmlGalleyViewer')) {
+					HookRegistry::register('ArticleHandler::view::galley', array($this, 'articleGalleyCallback'));
+					HookRegistry::register('IssueHandler::view::galley', array($this, 'issueGalleyCallback'));
+					HookRegistry::register('ArticleHandler::download', array($this, 'articleGalleyDownloadCallback'), HOOK_SEQUENCE_LATE);
+				}
 			}
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Returns the base URL path for the bundled Lens viewer assets.
+	 *
+	 * @param PKPRequest $request
+	 * @return string
+	 */
+	public function getLensPath($request)
+	{
+		return $request->getBaseUrl() . '/' . $this->getPluginPath() . '/assets/lens';
+	}
+
+	/**
+	 * Returns the jQuery URL bundled with OJS core.
+	 *
+	 * @param PKPRequest $request
+	 * @return string
+	 */
+	private function _getJQueryUrl($request)
+	{
+		$min = Config::getVar('general', 'enable_minified') ? '.min' : '';
+		return $request->getBaseUrl() . '/lib/pkp/lib/vendor/components/jquery/jquery' . $min . '.js';
+	}
+
+	/**
+	 * Returns the plugin release version from version.xml for asset cache-busting.
+	 *
+	 * @return string
+	 */
+	private function _getPluginVersion()
+	{
+		if (defined('JATSWIZARD_VERSION')) {
+			return (string) JATSWIZARD_VERSION;
+		}
+		$versionXmlPath = $this->getPluginPath() . '/version.xml';
+		if (file_exists($versionXmlPath)) {
+			$versionXml = @simplexml_load_file($versionXmlPath);
+			if ($versionXml && isset($versionXml->release)) {
+				return (string) $versionXml->release;
+			}
+		}
+		return '1.0.0';
+	}
+
+	/**
+	 * Callback that renders an article XML galley using JATSWizard's bundled Lens viewer.
+	 *
+	 * @param string $hookName
+	 * @param array $args
+	 * @return bool
+	 */
+	public function articleGalleyCallback($hookName, $args)
+	{
+		$request =& $args[0];
+		$issue =& $args[1];
+		$galley =& $args[2];
+		$submission =& $args[3];
+
+		if ($galley && in_array($galley->getFileType(), array('application/xml', 'text/xml'))) {
+			$templateMgr = TemplateManager::getManager($request);
+			$galleyPublication = null;
+			foreach ($submission->getData('publications') as $publication) {
+				if ($publication->getId() === $galley->getData('publicationId')) {
+					$galleyPublication = $publication;
+					break;
+				}
+			}
+			$templateMgr->assign(array(
+				'pluginLensPath' => $this->getLensPath($request),
+				'pluginVersion' => $this->_getPluginVersion(),
+				'displayTemplatePath' => $this->getTemplateResource('galleyDisplay.tpl'),
+				'pluginUrl' => $request->getBaseUrl() . '/' . $this->getPluginPath(),
+				'galleyFile' => $galley->getFile(),
+				'issue' => $issue,
+				'article' => $submission,
+				'bestId' => $submission->getBestId(),
+				'isLatestPublication' => $submission->getData('currentPublicationId') === $galley->getData('publicationId'),
+				'galleyPublication' => $galleyPublication,
+				'galley' => $galley,
+				'jQueryUrl' => $this->_getJQueryUrl($request),
+			));
+			$templateMgr->display($this->getTemplateResource('articleGalley.tpl'));
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
+	 * Callback that renders an issue XML galley using JATSWizard's bundled Lens viewer.
+	 *
+	 * @param string $hookName
+	 * @param array $args
+	 * @return bool
+	 */
+	public function issueGalleyCallback($hookName, $args)
+	{
+		$request =& $args[0];
+		$issue =& $args[1];
+		$galley =& $args[2];
+
+		if ($galley && in_array($galley->getFileType(), array('application/xml', 'text/xml'))) {
+			$templateMgr = TemplateManager::getManager($request);
+			$templateMgr->assign(array(
+				'pluginLensPath' => $this->getLensPath($request),
+				'pluginVersion' => $this->_getPluginVersion(),
+				'displayTemplatePath' => $this->getTemplateResource('galleyDisplay.tpl'),
+				'pluginUrl' => $request->getBaseUrl() . '/' . $this->getPluginPath(),
+				'galleyFile' => $galley->getFile(),
+				'issue' => $issue,
+				'galley' => $galley,
+				'jQueryUrl' => $this->_getJQueryUrl($request),
+			));
+			$templateMgr->display($this->getTemplateResource('issueGalley.tpl'));
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
+	 * Streams the XML galley with rewritten dependent image URLs, ojs:// URLs,
+	 * and journal/issue template placeholders for the Lens viewer.
+	 *
+	 * @param string $hookName
+	 * @param array $args
+	 * @return bool
+	 */
+	public function articleGalleyDownloadCallback($hookName, $args)
+	{
+		$article =& $args[0];
+		$galley =& $args[1];
+		$fileId =& $args[2];
+		$request = Application::get()->getRequest();
+
+		if ($galley && in_array($galley->getFileType(), array('application/xml', 'text/xml')) && $galley->getFileId() == $fileId) {
+			if (!HookRegistry::call('JatsWizardPlugin::articleDownload', array($article, &$galley, &$fileId))) {
+				$xmlContents = $this->_getGalleyXmlContents($request, $galley);
+				header('Content-Type: application/xml; charset=UTF-8');
+				header('Content-Length: ' . strlen($xmlContents));
+				header('Content-Disposition: inline');
+				header('Cache-Control: private');
+				header('Pragma: public');
+				echo $xmlContents;
+				$returner = true;
+				HookRegistry::call('JatsWizardPlugin::articleDownloadFinished', array(&$returner));
+			}
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
+	 * Reads the XML galley file and rewrites dependent media URLs and ojs:// references.
+	 *
+	 * @param PKPRequest $request
+	 * @param ArticleGalley $galley
+	 * @return string
+	 */
+	protected function _getGalleyXmlContents($request, $galley)
+	{
+		$submissionFile = $galley->getFile();
+		$fileService = Services::get('file');
+		$file = $fileService->get($submissionFile->getData('fileId'));
+		$contents = $fileService->fs->read($file->path);
+
+		// Replace dependent media file references (images, etc.)
+		import('lib.pkp.classes.submission.SubmissionFile');
+		$embeddableFilesIterator = Services::get('submissionFile')->getMany([
+			'assocTypes' => [ASSOC_TYPE_SUBMISSION_FILE],
+			'assocIds' => [$submissionFile->getId()],
+			'fileStages' => [SUBMISSION_FILE_DEPENDENT],
+			'includeDependentFiles' => true,
+		]);
+		$embeddableFiles = iterator_to_array($embeddableFilesIterator);
+		$referredArticle = $referredPublication = null;
+		$submissionDao = DAORegistry::getDAO('SubmissionDAO');
+		$publicationService = Services::get('publication');
+		foreach ($embeddableFiles as $embeddableFile) {
+			if (!$referredArticle || !$referredPublication || $referredPublication->getData('submissionId') != $referredArticle->getId() || $referredPublication->getId() != $galley->getData('publicationId')) {
+				$referredPublication = $publicationService->get($galley->getData('publicationId'));
+				$referredArticle = $submissionDao->getById($referredPublication->getData('submissionId'));
+			}
+			$fileUrl = $request->url(null, 'article', 'download', [$referredArticle->getBestArticleId(), $galley->getBestGalleyId(), $embeddableFile->getId()]);
+			$rawName = (string) $embeddableFile->getLocalizedData('name');
+			$encodedPattern = preg_quote(rawurlencode($rawName), '/');
+			$plainPattern = preg_quote($rawName, '/');
+			$namePattern = ($encodedPattern === $plainPattern)
+				? $encodedPattern
+				: ('(?:' . $encodedPattern . '|' . $plainPattern . ')');
+
+			$replaced = preg_replace(
+				'/([Ss][Rr][Cc]|[Hh][Rr][Ee][Ff]|[Dd][Aa][Tt][Aa])\s*=\s*"([^"]*' . $namePattern . ')"/',
+				'\1="' . $fileUrl . '"',
+				$contents
+			);
+			if ($replaced !== null) {
+				$contents = $replaced;
+			} else {
+				self::log('ERROR', 'PREG error rewriting dependent file URL in XML galley', ['error' => preg_last_error()]);
+			}
+		}
+
+		// Perform replacement for ojs://... URLs
+		$replacedOjs = preg_replace_callback(
+			'/(<[^<>]*")[Oo][Jj][Ss]:\/\/([^"]+)("[^<>]*>)/',
+			array($this, '_handleGalleyOjsUrl'),
+			$contents
+		);
+		if ($replacedOjs !== null) {
+			$contents = $replacedOjs;
+		}
+
+		// Perform variable replacement for journal, issue, site info
+		$issueDao = DAORegistry::getDAO('IssueDAO');
+		$issue = $issueDao->getBySubmissionId($galley->getData('submissionId'));
+		$journal = $request->getJournal();
+		$site = $request->getSite();
+
+		$paramArray = array(
+			'issueTitle' => $issue ? $issue->getIssueIdentification() : __('editor.article.scheduleForPublication.toBeAssigned'),
+			'journalTitle' => $journal ? $journal->getLocalizedName() : '',
+			'siteTitle' => $site ? $site->getLocalizedTitle() : '',
+			'currentUrl' => $request->getRequestUrl(),
+		);
+		foreach ($paramArray as $key => $value) {
+			$contents = str_replace('{$' . $key . '}', $value, $contents);
+		}
+
+		return $contents;
+	}
+
+	/**
+	 * Rewrites ojs:// URLs found inside XML galleys.
+	 *
+	 * @param array $matchArray
+	 * @return string
+	 */
+	public function _handleGalleyOjsUrl($matchArray)
+	{
+		$request = Application::get()->getRequest();
+		$url = $matchArray[2];
+		$anchor = null;
+		if (($i = strpos($url, '#')) !== false) {
+			$anchor = substr($url, $i + 1);
+			$url = substr($url, 0, $i);
+		}
+		$urlParts = explode('/', $url);
+		if (isset($urlParts[0])) {
+			switch (strtolower_codesafe($urlParts[0])) {
+				case 'journal':
+					$url = $request->url(
+						isset($urlParts[1]) ? $urlParts[1] : $request->getRequestedJournalPath(),
+						null,
+						null,
+						null,
+						null,
+						$anchor
+					);
+					break;
+				case 'article':
+					if (isset($urlParts[1])) {
+						$url = $request->url(null, 'article', 'view', $urlParts[1], null, $anchor);
+					}
+					break;
+				case 'issue':
+					if (isset($urlParts[1])) {
+						$url = $request->url(null, 'issue', 'view', $urlParts[1], null, $anchor);
+					} else {
+						$url = $request->url(null, 'issue', 'current', null, null, $anchor);
+					}
+					break;
+				case 'sitepublic':
+					array_shift($urlParts);
+					import('classes.file.PublicFileManager');
+					$publicFileManager = new PublicFileManager();
+					$url = $request->getBaseUrl() . '/' . $publicFileManager->getSiteFilesPath() . '/' . implode('/', $urlParts) . ($anchor ? '#' . $anchor : '');
+					break;
+				case 'public':
+					array_shift($urlParts);
+					$journal = $request->getJournal();
+					import('classes.file.PublicFileManager');
+					$publicFileManager = new PublicFileManager();
+					$url = $request->getBaseUrl() . '/' . $publicFileManager->getContextFilesPath($journal->getId()) . '/' . implode('/', $urlParts) . ($anchor ? '#' . $anchor : '');
+					break;
+			}
+		}
+		return $matchArray[1] . $url . $matchArray[3];
 	}
 
 	/**

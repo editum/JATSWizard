@@ -44,6 +44,27 @@ msgstr "Ruta al binario del cliente pipeline"
 msgid "plugins.generic.jatsWizard.settings.pipelinePath.description"
 msgstr "Ruta absoluta al ejecutable del cliente pipeline en el servidor."
 
+msgid "plugins.generic.jatsWizard.settings.pipelineUrl"
+msgstr "URL del servicio Pipeline"
+
+msgid "plugins.generic.jatsWizard.settings.pipelineUrl.description"
+msgstr "URL base del servicio HTTP de conversión docxtojats-pipeline (ej: http://fiber22.um.es:8000)."
+
+msgid "plugins.generic.jatsWizard.settings.enableXmlGalleyViewer"
+msgstr "Registrar JATSWizard como visor de galeradas XML-JATS"
+
+msgid "plugins.generic.jatsWizard.settings.enableXmlGalleyViewer.description"
+msgstr "Activa el visor eLife Lens integrado en este plugin para mostrar galeradas XML de artículos y números sin necesidad de instalar el plugin lensGalley."
+
+msgid "plugins.generic.jatsWizard.settings.xmlViewerConflictTitle"
+msgstr "Ya existe un visor de galeradas XML activo en esta revista"
+
+msgid "plugins.generic.jatsWizard.settings.xmlViewerConflictDesc"
+msgstr "Para evitar conflictos al visualizar galeradas XML, debe desactivar primero el/los siguiente(s) plugin(s) en Ajustes → Sitio web → Módulos antes de activar esta opción:"
+
+msgid "plugins.generic.jatsWizard.settings.xmlViewerConflictError"
+msgstr "No se puede activar el visor de galeradas XML porque ya está activo otro visor XML ({$plugins}). Desactívelo primero en la gestión de módulos."
+
 msgid "plugins.generic.jatsWizard.start.title"
 msgstr "Asistente conversión XML-JATS"
 

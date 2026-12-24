@@ -44,6 +44,27 @@ msgstr "Path to pipeline client"
 msgid "plugins.generic.jatsWizard.settings.pipelinePath.description"
 msgstr "Path to pipeline client"
 
+msgid "plugins.generic.jatsWizard.settings.pipelineUrl"
+msgstr "Pipeline service URL"
+
+msgid "plugins.generic.jatsWizard.settings.pipelineUrl.description"
+msgstr "Base URL of the docxtojats-pipeline HTTP conversion service (e.g., http://fiber22.um.es:8000)."
+
+msgid "plugins.generic.jatsWizard.settings.enableXmlGalleyViewer"
+msgstr "Register JATSWizard as XML-JATS galley viewer"
+
+msgid "plugins.generic.jatsWizard.settings.enableXmlGalleyViewer.description"
+msgstr "Enables the bundled eLife Lens viewer in this plugin to display XML galleys for articles and issues without requiring the standalone lensGalley plugin."
+
+msgid "plugins.generic.jatsWizard.settings.xmlViewerConflictTitle"
+msgstr "Another XML galley viewer plugin is currently active in this journal"
+
+msgid "plugins.generic.jatsWizard.settings.xmlViewerConflictDesc"
+msgstr "To avoid conflicts when displaying XML galleys, please disable the following plugin(s) first under Settings → Website → Plugins before enabling this option:"
+
+msgid "plugins.generic.jatsWizard.settings.xmlViewerConflictError"
+msgstr "Cannot enable the XML galley viewer because another XML viewer plugin is currently active ({$plugins}). Please disable it first in the Plugins Manager."
+
 msgid "plugins.generic.jatsWizard.start.title"
 msgstr "XML-JATS Conversion Wizard"
 
