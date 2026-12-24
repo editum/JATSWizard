@@ -106,6 +106,10 @@
             document.getElementById('xe-pop-add-attr-btn').addEventListener('click', () => this._addDraftAttribute());
             document.getElementById('xe-pop-apply-btn').addEventListener('click', () => this._applyPopoverAttributes());
             document.getElementById('xe-pop-delete-btn').addEventListener('click', () => this._deletePopoverTarget());
+            const popCloseBtn = document.getElementById('xe-pop-close-btn');
+            if (popCloseBtn) {
+                popCloseBtn.addEventListener('click', () => this._hidePopover());
+            }
 
             // Close fallback popover on outside click
             document.addEventListener('mousedown', (e) => {
@@ -1297,9 +1301,20 @@
             editableEl.contentEditable = 'true';
             hostBoxEl.classList.add('is-editing');
 
-            // Create WYSIWYG toolbar overlaid on top-right tag tab (zero layout shift!)
+            // Create WYSIWYG toolbar overlaid on top-right tag tab (or floating above inline boxes)
             const toolbar = this._createWysiwygToolbar(editableEl);
             hostBoxEl.appendChild(toolbar);
+
+            if (isInlineBox && this.elMain) {
+                const containerRect = this.elMain.getBoundingClientRect();
+                const barRect = toolbar.getBoundingClientRect();
+                if (barRect.right > containerRect.right - 8) {
+                    toolbar.classList.add('is-align-right');
+                }
+                if (barRect.top < containerRect.top + 4) {
+                    toolbar.classList.add('is-below');
+                }
+            }
 
             this._activeEdit = {
                 xmlEl,

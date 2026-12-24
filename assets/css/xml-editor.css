@@ -627,6 +627,30 @@ html, body {
     user-select: none;
 }
 
+.xe-inline-box.is-editing {
+    z-index: 30;
+}
+
+/* Inline element WYSIWYG toolbar floats above the inline box instead of covering its text */
+.xe-inline-box > .xe-wysiwyg-bar {
+    top: auto;
+    bottom: calc(100% + 5px);
+    left: 0;
+    right: auto;
+    border-radius: 5px;
+    white-space: nowrap;
+}
+
+.xe-inline-box > .xe-wysiwyg-bar.is-align-right {
+    left: auto;
+    right: 0;
+}
+
+.xe-inline-box > .xe-wysiwyg-bar.is-below {
+    top: calc(100% + 5px);
+    bottom: auto;
+}
+
 .xe-wbtn {
     appearance: none;
     border: none;
@@ -642,6 +666,8 @@ html, body {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .xe-wbtn:hover {
@@ -931,14 +957,47 @@ html, body {
 }
 
 .xe-pop-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
     background: #0f172a;
     color: #f8fafc;
-    padding: 10px 12px;
+    padding: 10px 10px 10px 12px;
     font-family: var(--xe-mono);
     font-size: 11.5px;
     line-height: 1.45;
-    word-break: break-all;
     border-bottom: 1px solid #1e293b;
+}
+
+.xe-pop-header-tag {
+    flex: 1;
+    min-width: 0;
+    word-break: break-all;
+}
+
+.xe-pop-close-btn {
+    appearance: none;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    margin: -2px -2px 0 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.xe-pop-close-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
 }
 
 .xe-pop-body {

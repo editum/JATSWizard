@@ -87,7 +87,14 @@
 
     <!-- Node attributes & actions popover (⋮) -->
     <div id="xe-node-popover" popover="auto">
-        <div class="xe-pop-header" id="xe-pop-fulltag"></div>
+        <div class="xe-pop-header">
+            <div class="xe-pop-header-tag" id="xe-pop-fulltag"></div>
+            <button type="button" class="xe-pop-close-btn" id="xe-pop-close-btn"
+                    aria-label="{translate key="plugins.generic.jatsWizard.xmlEditor.close"}"
+                    title="{translate key="plugins.generic.jatsWizard.xmlEditor.close"}">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
         <div class="xe-pop-body">
             <div>
                 <div class="xe-pop-section-title">{translate key="plugins.generic.jatsWizard.xmlEditor.menuAttributes"}</div>
