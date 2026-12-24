@@ -127,6 +127,35 @@ html, body {
     flex-shrink: 0;
 }
 
+.xe-tabs-tree-tools {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.xe-tree-tool-btn {
+    appearance: none;
+    border: 1px solid var(--xe-border);
+    background: #ffffff;
+    color: var(--xe-muted);
+    border-radius: 5px;
+    padding: 4px 9px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.xe-tree-tool-btn:hover {
+    background: #f1f5f9;
+    color: var(--xe-text);
+    border-color: #cbd5e1;
+}
+
 .xe-tab-btn {
     appearance: none;
     border: none;
@@ -267,12 +296,72 @@ html, body {
     100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
 }
 
+/* Top-left collapse toggle button (▾ / ▸) */
+.xe-collapse-btn {
+    position: absolute;
+    top: 1px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--xe-accent, #2563eb);
+    border-radius: 4px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    padding: 0;
+    z-index: 6;
+    transition: background-color 0.12s ease, transform 0.12s ease;
+}
+
+.xe-collapse-btn:hover,
+.xe-collapse-btn:focus-visible {
+    background: color-mix(in srgb, var(--xe-accent, #2563eb) 14%, transparent);
+    outline: none;
+}
+
+.xe-collapsed-summary {
+    display: none;
+    font-size: 0.8rem;
+    color: var(--xe-muted);
+    font-style: italic;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-right: 160px;
+    cursor: pointer;
+    user-select: none;
+    line-height: 20px;
+}
+
+.xe-node.is-collapsed {
+    padding: 2px 10px 2px 26px;
+    min-height: 26px;
+    background: color-mix(in srgb, var(--xe-accent, #2563eb) 4%, #ffffff);
+}
+
+.xe-node.is-collapsed > .xe-collapsed-summary {
+    display: block;
+}
+
+.xe-node.is-collapsed > .xe-children,
+.xe-node.is-collapsed > .xe-editable,
+.xe-node.is-collapsed > .xe-visual-table-wrap,
+.xe-node.is-collapsed > .xe-graphic-preview,
+.xe-node.is-collapsed > .xe-atomic-body {
+    display: none;
+}
+
 /* Top-right tag tab */
 .xe-tag-tab {
     position: absolute;
     top: -1px;
     right: -1px;
-    max-width: calc(100% - 8px);
+    max-width: calc(100% - 28px);
     display: inline-flex;
     align-items: center;
     background: var(--xe-accent, #2563eb);

@@ -34,6 +34,7 @@
             this._nodeToUid = new WeakMap();
             this._uidToNode = new Map();
             this._insertedPatchByNode = new WeakMap();
+            this._collapsedUids = new Set();
 
             // Active interactive state
             this._activeEdit = null; // { xmlEl, boxEl, editableEl, toolbarEl, isInlineBox, inlineMap }
@@ -89,6 +90,16 @@
             document.getElementById('xe-btn-reset').addEventListener('click', () => this.reset());
             document.getElementById('xe-btn-close').addEventListener('click', () => this.requestClose());
             document.getElementById('xe-feedback-close').addEventListener('click', () => this.hideFeedback());
+
+            // Expand / Collapse all controls in tabs bar
+            const btnCollapseAll = document.getElementById('xe-btn-collapse-all');
+            const btnExpandAll = document.getElementById('xe-btn-expand-all');
+            if (btnCollapseAll) {
+                btnCollapseAll.addEventListener('click', () => this.setAllCollapsedInActiveTab(true));
+            }
+            if (btnExpandAll) {
+                btnExpandAll.addEventListener('click', () => this.setAllCollapsedInActiveTab(false));
+            }
 
             // Popover controls
             this.elPopNewAttrName.addEventListener('change', () => this._renderNewAttrValueControl());
@@ -172,6 +183,7 @@
             this._nodeToUid = new WeakMap();
             this._uidToNode = new Map();
             this._insertedPatchByNode = new WeakMap();
+            this._collapsedUids = new Set();
 
             const parser = new DOMParser();
             const doc = parser.parseFromString(payload.xml || '<article><front/><body/><back/></article>', 'application/xml');
@@ -229,8 +241,128 @@
                 btn.classList.toggle('is-active', isActive);
                 btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
             });
+            const treeTools = document.getElementById('xe-tabs-tree-tools');
+            if (treeTools) {
+                treeTools.style.display = tab === 'history' ? 'none' : '';
+            }
             this.render();
             this.elMain.scrollTop = 0;
+        }
+
+        setAllCollapsedInActiveTab(collapsed) {
+            this._commitActiveEdit();
+            if (!this.xmlDoc || !this.xmlDoc.documentElement || this.activeTab === 'history') return;
+            const sectionEl = Array.from(this.xmlDoc.documentElement.children).find(
+                (el) => el.nodeName.toLowerCase() === this.activeTab
+            );
+            if (!sectionEl) return;
+
+            const walk = (el, isRoot) => {
+                const uid = this._getNodeUid(el);
+                if (!isRoot) {
+                    if (collapsed) {
+                        this._collapsedUids.add(uid);
+                    } else {
+                        this._collapsedUids.delete(uid);
+                    }
+                } else if (!collapsed) {
+                    this._collapsedUids.delete(uid);
+                }
+                Array.from(el.children || []).forEach((ch) => walk(ch, false));
+            };
+            walk(sectionEl, true);
+
+            const scrollTop = this.elMain.scrollTop;
+            this.render();
+            this.elMain.scrollTop = scrollTop;
+        }
+
+        _buildCollapsedSummary(xmlEl) {
+            const tagLower = xmlEl.nodeName.toLowerCase();
+            if (tagLower === 'graphic' || tagLower === 'inline-graphic') {
+                return xmlEl.getAttributeNS(NS.xlink, 'href') || xmlEl.getAttribute('xlink:href') || '';
+            }
+            if (Schema.isAtomicTag(tagLower)) {
+                return this.t('mathAtomicLabel', 'Fórmula MathML');
+            }
+
+            const childEls = Array.from(xmlEl.children || []);
+            const titleEl = childEls.find((c) => c.nodeName.toLowerCase() === 'title');
+            const labelEl = childEls.find((c) => c.nodeName.toLowerCase() === 'label');
+            const parts = [];
+            if (labelEl && labelEl.textContent.trim()) {
+                parts.push(labelEl.textContent.trim());
+            }
+            if (titleEl && titleEl.textContent.trim()) {
+                parts.push(titleEl.textContent.trim());
+            }
+
+            let text = parts.join(' · ');
+            if (!text) {
+                text = (xmlEl.textContent || '').replace(/\s+/g, ' ').trim();
+            }
+            if (text.length > 90) {
+                text = text.slice(0, 87) + '…';
+            }
+
+            if (childEls.length > 0 && !Schema.canEditInlineText(xmlEl)) {
+                const countTpl = this.t('collapsedElementsCount', '{count} elementos');
+                const countStr = countTpl.replace('{count}', String(childEls.length));
+                return text ? `${text} (${countStr})` : countStr;
+            }
+            return text || this.t('emptyPlaceholder', '(vacío)');
+        }
+
+        _attachCollapseControls(box, xmlEl, uid) {
+            const isCollapsed = this._collapsedUids.has(uid);
+            box.classList.toggle('is-collapsed', isCollapsed);
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'xe-collapse-btn';
+            const updateBtn = (collapsedNow) => {
+                btn.setAttribute('aria-expanded', collapsedNow ? 'false' : 'true');
+                btn.title = collapsedNow
+                    ? this.t('expandElement', 'Desplegar elemento')
+                    : this.t('collapseElement', 'Colapsar elemento');
+                btn.setAttribute('aria-label', btn.title);
+                btn.innerHTML = collapsedNow
+                    ? '<i class="fa-solid fa-caret-right" aria-hidden="true"></i>'
+                    : '<i class="fa-solid fa-caret-down" aria-hidden="true"></i>';
+            };
+            updateBtn(isCollapsed);
+
+            const summary = document.createElement('div');
+            summary.className = 'xe-collapsed-summary';
+            summary.textContent = isCollapsed ? this._buildCollapsedSummary(xmlEl) : '';
+
+            const toggle = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (this._activeEdit && box.contains(this._activeEdit.hostBoxEl)) {
+                    this._commitActiveEdit();
+                }
+                const nextCollapsed = !this._collapsedUids.has(uid);
+                if (nextCollapsed) {
+                    this._collapsedUids.add(uid);
+                } else {
+                    this._collapsedUids.delete(uid);
+                }
+                box.classList.toggle('is-collapsed', nextCollapsed);
+                updateBtn(nextCollapsed);
+                if (nextCollapsed) {
+                    summary.textContent = this._buildCollapsedSummary(xmlEl);
+                }
+            };
+
+            btn.addEventListener('click', toggle);
+            summary.addEventListener('click', (e) => {
+                if (!this._collapsedUids.has(uid)) return;
+                toggle(e);
+            });
+
+            box.insertBefore(summary, box.firstChild);
+            box.insertBefore(btn, box.firstChild);
         }
 
         _getNodeUid(xmlEl) {
@@ -746,6 +878,7 @@
 
             // Top-right tag tab
             box.appendChild(this._createTagTab(xmlEl, false));
+            this._attachCollapseControls(box, xmlEl, uid);
 
             // Decide if inline editable text/WYSIWYG or structural children container
             if (Schema.canEditInlineText(xmlEl)) {
@@ -845,6 +978,7 @@
             box.dataset.xeTag = xmlEl.nodeName;
 
             box.appendChild(this._createTagTab(xmlEl, true));
+            this._attachCollapseControls(box, xmlEl, uid);
 
             const href = xmlEl.getAttributeNS(NS.xlink, 'href') || xmlEl.getAttribute('xlink:href') || xmlEl.getAttribute('href') || '';
             const preview = document.createElement('div');
@@ -882,6 +1016,7 @@
             box.dataset.xeTag = xmlEl.nodeName;
 
             box.appendChild(this._createTagTab(xmlEl, false));
+            this._attachCollapseControls(box, xmlEl, uid);
 
             const body = document.createElement('div');
             body.className = 'xe-atomic-body';
@@ -922,6 +1057,7 @@
             box.dataset.xeTag = tableXmlEl.nodeName;
 
             box.appendChild(this._createTagTab(tableXmlEl, false));
+            this._attachCollapseControls(box, tableXmlEl, uid);
 
             const wrap = document.createElement('div');
             wrap.className = 'xe-visual-table-wrap';
@@ -1961,8 +2097,15 @@
                 return;
             }
             const node = hits[0];
+            // Uncollapse all ancestors so located element is visible
+            let ancestor = node.parentNode;
+            while (ancestor && ancestor.nodeType === 1) {
+                this._collapsedUids.delete(this._getNodeUid(ancestor));
+                ancestor = ancestor.parentNode;
+            }
             const section = this._getSectionForNode(node);
             const uid = this._getNodeUid(node);
+            this._collapsedUids.delete(uid);
             this.switchTab(section);
             setTimeout(() => {
                 const domEl = this.elCanvas.querySelector(`[data-xe-uid="${uid}"]`);

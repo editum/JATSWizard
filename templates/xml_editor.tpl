@@ -61,6 +61,16 @@
                 {translate key="plugins.generic.jatsWizard.xmlEditor.tabHistory"}
                 <span class="xe-tab-count" id="xe-history-count">0</span>
             </button>
+            <div class="xe-tabs-tree-tools" id="xe-tabs-tree-tools">
+                <button type="button" class="xe-tree-tool-btn" id="xe-btn-expand-all" title="{translate key="plugins.generic.jatsWizard.xmlEditor.expandAll"}">
+                    <i class="fa-solid fa-caret-down" aria-hidden="true"></i>
+                    <span>{translate key="plugins.generic.jatsWizard.xmlEditor.expandAll"}</span>
+                </button>
+                <button type="button" class="xe-tree-tool-btn" id="xe-btn-collapse-all" title="{translate key="plugins.generic.jatsWizard.xmlEditor.collapseAll"}">
+                    <i class="fa-solid fa-caret-right" aria-hidden="true"></i>
+                    <span>{translate key="plugins.generic.jatsWizard.xmlEditor.collapseAll"}</span>
+                </button>
+            </div>
         </nav>
 
         <!-- Feedback banner -->

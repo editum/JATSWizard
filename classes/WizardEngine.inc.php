@@ -1030,6 +1030,11 @@ class WizardEngine
             'standardJats11',
             'standardScielo',
             'noSectionContent',
+            'collapseElement',
+            'expandElement',
+            'collapseAll',
+            'expandAll',
+            'collapsedElementsCount',
         ];
         $i18n = [];
         foreach ($i18nKeys as $key) {

@@ -817,3 +817,18 @@ msgstr "JATS 1.1 · SciELO SPS 1.9"
 
 msgid "plugins.generic.jatsWizard.xmlEditor.noSectionContent"
 msgstr "This section does not exist in the XML document."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.collapseElement"
+msgstr "Collapse element"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.expandElement"
+msgstr "Expand element"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.collapseAll"
+msgstr "Collapse all"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.expandAll"
+msgstr "Expand all"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.collapsedElementsCount"
+msgstr "{count} elements"
