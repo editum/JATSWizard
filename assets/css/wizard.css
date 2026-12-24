@@ -1037,23 +1037,161 @@ body a {
   font-weight: 600;
 }
 
-#articleText .note {
+#articleText .jats-sc {
+  font-variant: small-caps;
+}
+
+#articleText .jats-quote {
+  margin: 0.9rem 0;
+  padding: 0.6rem 1rem;
+  border-left: 3px solid var(--wiz-border-strong);
+  background: var(--wiz-surface-subtle);
+  color: var(--wiz-text-secondary);
+  border-radius: 0 var(--wiz-radius-sm) var(--wiz-radius-sm) 0;
+}
+
+#articleText .jats-figcaption,
+#articleText .jats-caption {
+  font-size: 0.86rem;
+  color: var(--wiz-text-secondary);
+  margin-top: 0.4rem;
+}
+
+#articleText .jats-table-wrap {
+  margin: 1rem 0;
+  overflow-x: auto;
+}
+
+#articleText .jats-table-foot {
+  font-size: 0.84rem;
+  color: var(--wiz-text-secondary);
+  margin-top: 0.35rem;
+}
+
+/* Collapsible Footnotes (<details class="note" open>) */
+#articleText details.note {
   display: inline-block;
-  font-size: 0.88em;
+  vertical-align: top;
+  max-width: 100%;
+  margin: 3px 3px;
+  font-size: 0.87rem;
+  line-height: 1.5;
   color: var(--wiz-text-secondary);
   background-color: var(--wiz-surface-subtle);
   border: 1px solid var(--wiz-border);
-  border-radius: 5px;
-  padding: 2px 6px;
+  border-left: 3px solid #16a34a;
+  border-radius: var(--wiz-radius-sm);
+  text-align: left;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
-#articleText .note label {
-  font-size: 0.85em;
+#articleText details.note:not([open]) {
+  vertical-align: baseline;
+  border-left-width: 1px;
+  border-color: #bbf7d0;
+  background-color: #f0fdf4;
+  border-radius: 999px;
+}
+
+#articleText details.note > summary.note-summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  cursor: pointer;
+  user-select: none;
+  color: #166534;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.3;
+  border-radius: var(--wiz-radius-sm);
+}
+
+#articleText details.note > summary.note-summary::-webkit-details-marker {
+  display: none;
+}
+
+#articleText details.note:not([open]) > summary.note-summary {
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+#articleText details.note > summary.note-summary:hover {
+  background-color: rgba(22, 163, 74, 0.1);
+}
+
+#articleText details.note > summary.note-summary:focus-visible {
+  outline: 2px solid #16a34a;
+  outline-offset: 1px;
+}
+
+#articleText details.note .note-chevron {
+  font-size: 0.65rem;
+  color: #15803d;
+  flex-shrink: 0;
+}
+
+#articleText details.note:not([open]) .note-chevron {
+  transform: rotate(-90deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #articleText details.note .note-chevron {
+    transition: transform 0.18s ease;
+  }
+
+  #articleText details.note::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+    transition: block-size 0.2s ease, content-visibility 0.2s ease;
+    transition-behavior: allow-discrete;
+  }
+
+  #articleText details.note:not([open])::details-content {
+    block-size: 0;
+  }
+}
+
+#articleText details.note .note-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: #166534;
   background-color: #dcfce7;
-  border-radius: 4px;
-  padding: 1px 6px;
-  font-weight: 600;
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+#articleText details.note:not([open]) .note-badge {
+  background-color: transparent;
+  padding: 0;
+}
+
+#articleText details.note .note-badge label {
+  margin: 0;
+  cursor: pointer;
+  font-weight: 700;
+  color: inherit;
+  background: transparent;
+  padding: 0;
+}
+
+#articleText details.note > .note-content {
+  padding: 4px 10px 7px 10px;
+  border-top: 1px dashed var(--wiz-border);
+  color: var(--wiz-text);
+}
+
+#articleText details.note > .note-content p {
+  margin: 0 0 0.4rem 0;
+  text-align: left;
+  line-height: 1.5;
+}
+
+#articleText details.note > .note-content p:last-child {
+  margin-bottom: 0;
 }
 
 .citation {

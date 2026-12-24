@@ -2464,159 +2464,356 @@ class Wizard {
 
     _xmlToHTML(xmlDoc) {
         const me = this;
-        const serializer = new XMLSerializer();
+        const XLINK_NS = 'http://www.w3.org/1999/xlink';
 
-        // Helper: copia atributos de un elemento a otro, fusionando 'class' si existe
-        function copyAttributes(src, dest) {
+        function copyAttributes(src, dest, allowList = null) {
             Array.from(src.attributes || []).forEach(attr => {
+                if (attr.name === 'xmlns' || attr.name.startsWith('xmlns:')) return;
+                if (allowList && !allowList.includes(attr.name.toLowerCase())) return;
                 if (attr.name === 'class') {
-                    const classes = attr.value.split(/\s+/).filter(Boolean);
-                    classes.forEach(c => dest.classList.add(c));
+                    attr.value.split(/\s+/).filter(Boolean).forEach(c => dest.classList.add(c));
                 } else {
                     dest.setAttribute(attr.name, attr.value);
                 }
             });
         }
 
-        // Helper: detecta si un nodo contiene hijos de tipo "block"
-        function hasBlockChildren(node) {
-            // lista razonable de elementos de bloque o estructuras de tabla/figura que queremos considerar "block"
-            return !!node.querySelector && !!node.querySelector('p,div,table,thead,tbody,tfoot,tr,ul,ol,section,aside,figure,figcaption,blockquote');
+        function getXlinkHref(el) {
+            if (!el) return '';
+            return (
+                el.getAttributeNS(XLINK_NS, 'href') ||
+                el.getAttribute('xlink:href') ||
+                el.getAttribute('href') ||
+                ''
+            ).trim();
         }
 
-        // Convierte un fragmento XML en fragmento HTML (reparseando como 'text/html')
-        // y además post-procesa <fn> dentro del fragmento (reemplazándolos por notas aptas para HTML).
-        function parseXmlFragmentAsHtml(xmlNode) {
-            const xmlString = serializer.serializeToString(xmlNode);
-            const parsed = new DOMParser().parseFromString(xmlString, 'text/html');
-            const frag = document.createDocumentFragment();
-            Array.from(parsed.body.childNodes).forEach(n => frag.appendChild(n));
-
-            // Post-proceso: reemplazar cualquier <fn> dentro del fragment por <span/div class="note"> adecuado.
-            // Usamos un contenedor temporal para poder querySelector sobre el fragmento.
-            const temp = document.createElement('div');
-            temp.appendChild(frag.cloneNode(true));
-
-            const fns = Array.from(temp.querySelectorAll('fn'));
-            fns.forEach(fnEl => {
-                // decide wrapper block/inline
-                const useBlock = hasBlockChildren(fnEl);
-                const wrapper = document.createElement(useBlock ? 'div' : 'span');
-                wrapper.classList.add('note');
-
-                // copiar atributos (incluido id)
-                copyAttributes(fnEl, wrapper);
-
-                // mover hijos (ya parseados en HTML)
-                while (fnEl.firstChild) wrapper.appendChild(fnEl.firstChild);
-
-                fnEl.replaceWith(wrapper);
+        function appendConvertedChildren(srcNode, destEl, level) {
+            Array.from(srcNode.childNodes || []).forEach(child => {
+                const converted = convertNode(child, level);
+                if (converted) {
+                    destEl.appendChild(converted);
+                }
             });
-
-            // devolver un DocumentFragment con el resultado
-            const outFrag = document.createDocumentFragment();
-            Array.from(temp.childNodes).forEach(n => outFrag.appendChild(n));
-            return outFrag;
         }
 
-        // Crea un elemento note a partir de un <fn> que viene del XML (si no ha sido parseado aún)
-        function createNoteFromFnNode(fnNode) {
-            const useBlock = hasBlockChildren(fnNode);
-            const wrapper = document.createElement(useBlock ? 'div' : 'span');
-            wrapper.classList.add('note');
+        // Convierte un <fn> en <details class="note" open> con icono de nota y botón desplegable/contraíble.
+        // Al construir directamente el DOM HTML sin reparsear el <p> padre como 'text/html',
+        // los <p> internos de <fn> nunca se expulsan fuera de la nota.
+        function createNoteFromFnNode(fnNode, level) {
+            const details = document.createElement('details');
+            details.className = 'note';
+            details.open = true;
+            copyAttributes(fnNode, details, ['id', 'class', 'fn-type', 'symbol']);
 
-            copyAttributes(fnNode, wrapper);
+            const labelEl = Array.from(fnNode.children || []).find(
+                el => el.localName && el.localName.toLowerCase() === 'label'
+            );
+            const labelText = labelEl ? labelEl.textContent.trim() : '';
 
-            // procesar hijos recursivamente
-            Array.from(fnNode.childNodes).forEach(child => {
-                const conv = convertNode(child);
-                wrapper.appendChild(conv instanceof DocumentFragment ? conv : conv);
+            const summary = document.createElement('summary');
+            summary.className = 'note-summary';
+            summary.title = 'Contraer / desplegar nota';
+
+            const chevron = document.createElement('i');
+            chevron.className = 'fa-solid fa-chevron-down note-chevron';
+            chevron.setAttribute('aria-hidden', 'true');
+            summary.appendChild(chevron);
+
+            const badge = document.createElement('span');
+            badge.className = 'note-badge';
+            const icon = document.createElement('i');
+            icon.className = 'fa-regular fa-note-sticky';
+            icon.setAttribute('aria-hidden', 'true');
+            badge.appendChild(icon);
+
+            const labelTag = document.createElement('label');
+            labelTag.textContent = labelText || 'Nota';
+            badge.appendChild(labelTag);
+
+            summary.appendChild(badge);
+            details.appendChild(summary);
+
+            const content = document.createElement('div');
+            content.className = 'note-content';
+            Array.from(fnNode.childNodes || []).forEach(child => {
+                if (child === labelEl) return;
+                const converted = convertNode(child, level);
+                if (converted) {
+                    content.appendChild(converted);
+                }
             });
+            details.appendChild(content);
 
-            return wrapper;
+            return details;
         }
 
-        // Convierte un nodo XML (o HTML) en nodos HTML adecuados (puede devolver DocumentFragment o Node)
-        function convertNode(node) {
-            if (!node) return document.createDocumentFragment();
+        // Conversión recursiva directa de XML DOM (JATS) a HTML DOM semántico
+        function convertNode(node, level = 1) {
+            if (!node) return null;
 
-            // Text node
             if (node.nodeType === Node.TEXT_NODE) {
                 return document.createTextNode(node.nodeValue);
             }
-
-            // Comment node (opcional)
             if (node.nodeType === Node.COMMENT_NODE) {
                 return document.createComment(node.nodeValue);
             }
-
-            // Si no es elemento, importar como fallback
             if (node.nodeType !== Node.ELEMENT_NODE) {
-                return document.importNode(node, true);
+                return null;
             }
 
-            const tag = node.tagName.toLowerCase();
+            const tag = (node.localName || node.tagName || '').toLowerCase();
 
-            // <sec>
+            // Secciones
             if (tag === 'sec') {
-                return processSec(node, 1);
+                return processSec(node, level);
             }
 
-            // <fn> -> <span|div class="note">
+            // Notas al pie / finales
             if (tag === 'fn') {
-                return createNoteFromFnNode(node);
+                return createNoteFromFnNode(node, level);
+            }
+            if (tag === 'fn-group') {
+                const group = document.createElement('div');
+                group.className = 'jats-fn-group';
+                copyAttributes(node, group, ['id', 'class']);
+                appendConvertedChildren(node, group, level);
+                return group;
             }
 
-            // <fig> -> <img> (conservar caption como alt si existe)
-            if (tag === 'fig') {
-                const frag = document.createDocumentFragment();
-                const img = document.createElement('img');
-                const graphic = node.querySelector('graphic');
-                if (graphic) {
-                    const href = me.imagePath + (graphic.getAttribute('xlink:href') || graphic.getAttribute('href') || '');
-                    img.src = href.trim();
+            // Preservar <xref> intacto para hovercards de citas y eliminación manual
+            if (tag === 'xref') {
+                const xref = document.createElement('xref');
+                copyAttributes(node, xref);
+                appendConvertedChildren(node, xref, level);
+                return xref;
+            }
+
+            // Formato inline JATS -> HTML semántico
+            const inlineMap = {
+                italic: 'em',
+                bold: 'strong',
+                underline: 'u',
+                sup: 'sup',
+                sub: 'sub',
+                monospace: 'code',
+                code: 'code',
+                strike: 's',
+                em: 'em',
+                strong: 'strong',
+                u: 'u',
+                b: 'strong',
+                i: 'em',
+            };
+            if (inlineMap[tag]) {
+                const el = document.createElement(inlineMap[tag]);
+                copyAttributes(node, el, ['id', 'class']);
+                appendConvertedChildren(node, el, level);
+                return el;
+            }
+            if (tag === 'sc') {
+                const span = document.createElement('span');
+                span.className = 'jats-sc';
+                appendConvertedChildren(node, span, level);
+                return span;
+            }
+            if (tag === 'break') {
+                return document.createElement('br');
+            }
+
+            // Enlaces externos / URI
+            if (tag === 'ext-link' || tag === 'uri') {
+                const href = getXlinkHref(node) || node.textContent.trim();
+                const isSafeUrl = /^(https?:\/\/|mailto:)/i.test(href);
+                if (isSafeUrl) {
+                    const a = document.createElement('a');
+                    a.href = href;
+                    a.target = '_blank';
+                    a.rel = 'noopener noreferrer';
+                    appendConvertedChildren(node, a, level);
+                    return a;
                 }
-                img.alt = node.querySelector('caption') ? node.querySelector('caption').textContent.trim() : window.WIZARD_I18N.figureNoTitle;
-                img.className = 'figure-img';
-                frag.appendChild(img);
-                return frag;
+                const span = document.createElement('span');
+                span.className = 'jats-uri';
+                appendConvertedChildren(node, span, level);
+                return span;
             }
 
-            // Tablas: si es 'table', 'table-wrap' (JATS) o contiene un <table>, reparseamos como HTML
-            const maybeTable = (tag === 'table' || tag === 'table-wrap' || (node.querySelector && node.querySelector('table')));
-            if (maybeTable) {
-                return parseXmlFragmentAsHtml(node);
+            // Párrafos y bloques básicos
+            if (tag === 'p') {
+                const p = document.createElement('p');
+                copyAttributes(node, p, ['id', 'class']);
+                appendConvertedChildren(node, p, level);
+                return p;
+            }
+            if (tag === 'disp-quote') {
+                const bq = document.createElement('blockquote');
+                bq.className = 'jats-quote';
+                copyAttributes(node, bq, ['id', 'class']);
+                appendConvertedChildren(node, bq, level);
+                return bq;
+            }
+            if (tag === 'preformat') {
+                const pre = document.createElement('pre');
+                copyAttributes(node, pre, ['id', 'class']);
+                pre.textContent = node.textContent;
+                return pre;
             }
 
-            // Por defecto: reparsear como HTML para forzar namespace HTML y evitar elementos "extraños"
-            try {
-                return parseXmlFragmentAsHtml(node);
-            } catch (e) {
-                // fallback: importar directamente
+            // Listas JATS
+            if (tag === 'list') {
+                const listType = (node.getAttribute('list-type') || '').toLowerCase();
+                const isOrdered = ['order', 'alpha-lower', 'alpha-upper', 'roman-lower', 'roman-upper'].includes(listType);
+                const listEl = document.createElement(isOrdered ? 'ol' : 'ul');
+                copyAttributes(node, listEl, ['id', 'class']);
+                appendConvertedChildren(node, listEl, level);
+                return listEl;
+            }
+            if (tag === 'list-item') {
+                const li = document.createElement('li');
+                copyAttributes(node, li, ['id', 'class']);
+                appendConvertedChildren(node, li, level);
+                return li;
+            }
+
+            // Figuras e imágenes
+            if (tag === 'fig') {
+                const figure = document.createElement('figure');
+                figure.className = 'jats-figure';
+                copyAttributes(node, figure, ['id', 'class']);
+
+                const graphic = node.querySelector('graphic');
+                const captionEl = node.querySelector('caption');
+                const labelEl = Array.from(node.children || []).find(
+                    el => el.localName && el.localName.toLowerCase() === 'label'
+                );
+
+                if (graphic) {
+                    const img = document.createElement('img');
+                    const href = getXlinkHref(graphic);
+                    if (href) {
+                        img.src = me.imagePath + href;
+                    }
+                    img.alt = captionEl ? captionEl.textContent.trim() : window.WIZARD_I18N.figureNoTitle;
+                    img.className = 'figure-img';
+                    figure.appendChild(img);
+                }
+
+                if (labelEl || captionEl) {
+                    const figcaption = document.createElement('figcaption');
+                    figcaption.className = 'jats-figcaption';
+                    if (labelEl) {
+                        const strong = document.createElement('strong');
+                        strong.textContent = labelEl.textContent.trim() + (captionEl ? ' ' : '');
+                        figcaption.appendChild(strong);
+                    }
+                    if (captionEl) {
+                        appendConvertedChildren(captionEl, figcaption, level);
+                    }
+                    figure.appendChild(figcaption);
+                }
+                return figure;
+            }
+
+            if (tag === 'graphic' || tag === 'inline-graphic') {
+                const href = getXlinkHref(node);
+                if (!href) return null;
+                const img = document.createElement('img');
+                img.src = me.imagePath + href;
+                img.className = tag === 'inline-graphic' ? 'inline-figure-img' : 'figure-img';
+                img.alt = '';
+                return img;
+            }
+
+            // Tablas JATS
+            if (tag === 'table-wrap' || tag === 'table-wrap-group') {
+                const wrap = document.createElement('div');
+                wrap.className = tag === 'table-wrap-group' ? 'jats-table-wrap-group' : 'jats-table-wrap';
+                copyAttributes(node, wrap, ['id', 'class']);
+                appendConvertedChildren(node, wrap, level);
+                return wrap;
+            }
+            if (tag === 'table-wrap-foot') {
+                const foot = document.createElement('div');
+                foot.className = 'jats-table-foot';
+                appendConvertedChildren(node, foot, level);
+                return foot;
+            }
+            if (tag === 'caption') {
+                const cap = document.createElement('div');
+                cap.className = 'jats-caption';
+                appendConvertedChildren(node, cap, level);
+                return cap;
+            }
+            if (['table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'colgroup', 'col'].includes(tag)) {
+                const el = document.createElement(tag);
+                copyAttributes(node, el, ['id', 'class', 'colspan', 'rowspan', 'align', 'valign', 'span', 'scope']);
+                appendConvertedChildren(node, el, level);
+                return el;
+            }
+
+            // Fórmulas MathML
+            if (tag === 'math') {
                 return document.importNode(node, true);
             }
+            if (tag === 'disp-formula' || tag === 'inline-formula') {
+                const el = document.createElement(tag === 'disp-formula' ? 'div' : 'span');
+                el.className = 'jats-' + tag;
+                copyAttributes(node, el, ['id', 'class']);
+                appendConvertedChildren(node, el, level);
+                return el;
+            }
+
+            // Etiquetas auxiliares comunes (label, title sueltos, attrib, etc.)
+            if (tag === 'label') {
+                const strong = document.createElement('strong');
+                strong.className = 'jats-label';
+                appendConvertedChildren(node, strong, level);
+                return strong;
+            }
+            if (tag === 'title') {
+                const h = document.createElement(`h${Math.min(Math.max(level, 1), 6)}`);
+                appendConvertedChildren(node, h, level);
+                return h;
+            }
+            if (tag === 'attrib') {
+                const div = document.createElement('div');
+                div.className = 'jats-attrib';
+                appendConvertedChildren(node, div, level);
+                return div;
+            }
+
+            // Fallback seguro para cualquier otra etiqueta JATS: preservar hijos recursivamente
+            const fallback = document.createElement('span');
+            fallback.dataset.jatsTag = tag;
+            copyAttributes(node, fallback, ['id', 'class']);
+            appendConvertedChildren(node, fallback, level);
+            return fallback;
         }
 
-        // Procesa un <sec> recursivamente (transforma title en hN y procesa hijos)
+        // Procesa un <sec> recursivamente incrementando el nivel de encabezado (h1..h6)
         function processSec(secElement, level) {
             const container = document.createElement('div');
+            container.className = 'jats-sec';
+            copyAttributes(secElement, container, ['id', 'class']);
 
-            // Título directo
-            const title = secElement.querySelector(':scope > title');
+            const title = Array.from(secElement.children || []).find(
+                el => el.localName && el.localName.toLowerCase() === 'title'
+            );
             if (title) {
                 const heading = document.createElement(`h${Math.min(level, 6)}`);
-                heading.textContent = title.textContent;
+                appendConvertedChildren(title, heading, level);
                 container.appendChild(heading);
             }
 
-            // Procesar todos los hijos (incluso nodos de texto) excepto el title ya procesado
-            Array.from(secElement.childNodes).forEach(child => {
-                if (child.nodeType === Node.ELEMENT_NODE && child.tagName.toLowerCase() === 'title') return;
-                const converted = convertNode(child);
-                container.appendChild(converted instanceof DocumentFragment ? converted : converted);
+            Array.from(secElement.childNodes || []).forEach(child => {
+                if (child === title) return;
+                const converted = convertNode(child, level + 1);
+                if (converted) {
+                    container.appendChild(converted);
+                }
             });
 
-            // Normalizar para unir text nodes adyacentes
             container.normalize();
             return container;
         }
@@ -2627,11 +2824,9 @@ class Wizard {
         if (!body) return htmlContainer;
 
         Array.from(body.childNodes).forEach(child => {
-            if (child.nodeType === Node.ELEMENT_NODE && child.tagName.toLowerCase() === 'sec') {
-                htmlContainer.appendChild(processSec(child, 1));
-            } else {
-                const converted = convertNode(child);
-                htmlContainer.appendChild(converted instanceof DocumentFragment ? converted : converted);
+            const converted = convertNode(child, 1);
+            if (converted) {
+                htmlContainer.appendChild(converted);
             }
         });
 
@@ -2659,16 +2854,11 @@ class Wizard {
                     appBox.appendChild(heading);
                 }
                 Array.from(appEl.childNodes).forEach(child => {
-                    if (child.nodeType === Node.ELEMENT_NODE) {
-                        const tag = child.tagName.toLowerCase();
-                        if (tag === 'label' || tag === 'title') return;
-                        if (tag === 'sec') {
-                            appBox.appendChild(processSec(child, 2));
-                            return;
-                        }
+                    if (child === labelEl || child === titleEl) return;
+                    const converted = convertNode(child, 2);
+                    if (converted) {
+                        appBox.appendChild(converted);
                     }
-                    const converted = convertNode(child);
-                    appBox.appendChild(converted instanceof DocumentFragment ? converted : converted);
                 });
                 appSection.appendChild(appBox);
             });
