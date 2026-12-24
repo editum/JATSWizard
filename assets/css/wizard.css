@@ -907,14 +907,18 @@ fieldset.fm-section {
 
 fieldset.fm-section > legend.fm-section-legend {
   all: unset;
-  display: block;
-  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  float: none;
+  width: auto;
+  max-width: 100%;
   font-size: 0.92rem;
   font-weight: 700;
   color: #002028;
-  border-bottom: 1px solid #e5e9ef;
-  padding-bottom: 0.4rem;
-  margin-bottom: 0.75rem;
+  padding: 0 0.45rem;
+  margin-bottom: 0.5rem;
 }
 
 .fm-ml-header {
@@ -1030,7 +1034,7 @@ fieldset.fm-section > legend.fm-section-legend {
 .fm-xml-only-note {
   font-size: 0.78rem;
   color: #64748b;
-  margin: -0.35rem 0 0.75rem;
+  margin: 0 0 0.75rem;
 }
 
 .fm-readonly-ojs {

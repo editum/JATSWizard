@@ -106,7 +106,7 @@
                 <form id="front-meta-form" aria-labelledby="front-meta-heading" novalidate>
                     <!-- Sección 1: Idioma e identificación -->
                     <fieldset class="fm-section">
-                        <legend class="fm-section-legend d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <legend class="fm-section-legend">
                             <span><i class="fa-solid fa-id-card me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.fmSectionIdentification"}</span>
                             <span class="fm-xml-only-badge" title="{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> {translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"}</span>
                         </legend>
@@ -243,7 +243,7 @@
 
                     <!-- Sección 4: Historial editorial -->
                     <fieldset class="fm-section">
-                        <legend class="fm-section-legend d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <legend class="fm-section-legend">
                             <span><i class="fa-solid fa-clock-rotate-left me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.fmSectionHistory"}</span>
                             <span class="fm-xml-only-badge" title="{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> {translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"}</span>
                         </legend>
@@ -290,7 +290,7 @@
 
                     <!-- Sección 6: Datos de la revista -->
                     <fieldset class="fm-section">
-                        <legend class="fm-section-legend d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <legend class="fm-section-legend">
                             <span><i class="fa-solid fa-building-columns me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.fmSectionJournal"}</span>
                             <span class="fm-xml-only-badge" title="{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> {translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"}</span>
                         </legend>
