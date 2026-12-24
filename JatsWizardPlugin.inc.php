@@ -165,6 +165,11 @@ class JatsWizardPlugin extends GenericPlugin
 			'apiSummary' => true,
 			'validation' => ['nullable'],
 		];
+		$schema->properties->pageCount = (object) [
+			'type' => 'string',
+			'apiSummary' => true,
+			'validation' => ['nullable'],
+		];
 		$schema->properties->jatsAffiliations = (object) [
 			'type' => 'string',
 			'apiSummary' => false,

@@ -531,7 +531,7 @@ msgid "plugins.generic.jatsWizard.wizard.frontMetaSaveError"
 msgstr "Error saving cover metadata"
 
 msgid "plugins.generic.jatsWizard.wizard.frontMetaSyncOjsConfirm"
-msgstr "This will save the JATS XML metadata and also update the OJS publication fields (title, subtitle, abstract, keywords, DOI, pages, e-location, publication date, and license URL). Continue?"
+msgstr "This will save the JATS XML metadata and also update the OJS publication fields (title, subtitle, abstract, keywords, pages, page count, e-location, publication date, and license URL). Continue?"
 
 msgid "plugins.generic.jatsWizard.wizard.frontMetaSyncOjsSuccess"
 msgstr "Metadata saved and synced with the OJS publication."

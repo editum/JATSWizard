@@ -244,19 +244,24 @@ class JatsFrontMeta
 			$fpage = '1';
 		}
 
-		$startPageNum = intval($rawStart);
-		$endPageNum = intval($rawEnd);
-		$articlePageCount = 0;
-		if ($endPageNum > 0) {
-			if ($startPageNum > 1 && $endPageNum > $startPageNum) {
-				$articlePageCount = ($endPageNum - $startPageNum) + 1;
-			} else {
-				$articlePageCount = $endPageNum;
-			}
+		$savedPageCount = $publication ? self::cleanInlineText($publication->getData('pageCount')) : '';
+		if ($savedPageCount !== '') {
+			$pageCount = $savedPageCount;
 		} else {
-			$articlePageCount = $startPageNum;
+			$startPageNum = intval($rawStart);
+			$endPageNum = intval($rawEnd);
+			$articlePageCount = 0;
+			if ($endPageNum > 0) {
+				if ($startPageNum > 1 && $endPageNum > $startPageNum) {
+					$articlePageCount = ($endPageNum - $startPageNum) + 1;
+				} else {
+					$articlePageCount = $endPageNum;
+				}
+			} else {
+				$articlePageCount = $startPageNum;
+			}
+			$pageCount = $articlePageCount > 0 ? (string) $articlePageCount : '';
 		}
-		$pageCount = $articlePageCount > 0 ? (string) $articlePageCount : '';
 
 		// --- History dates ---
 		$dateReceived = self::formatDateYmd(
@@ -331,8 +336,12 @@ class JatsFrontMeta
 			return self::normalize($ojsDefaults, $locales);
 		}
 
+		$ojsReadOnlyFields = ['doi', 'issueYear', 'volume', 'issue'];
 		$merged = $ojsDefaults;
 		foreach (self::getScalarFields() as $field) {
+			if (in_array($field, $ojsReadOnlyFields, true)) {
+				continue;
+			}
 			if (array_key_exists($field, $saved)) {
 				$merged[$field] = $saved[$field];
 			}

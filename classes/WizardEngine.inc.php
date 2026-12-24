@@ -560,16 +560,16 @@ class WizardEngine
                 $syncedFields[] = 'keywords';
             }
 
-            // DOI (solo si el esquema de publicación expone pub-id::doi)
-            if ($schemaProps && isset($schemaProps->{'pub-id::doi'})) {
-                $publicationParams['pub-id::doi'] = $normalized['doi'] !== '' ? $normalized['doi'] : null;
-                $syncedFields[] = 'doi';
-            }
-
             // e-location ID
             if (!$schemaProps || isset($schemaProps->elocationId)) {
                 $publicationParams['elocationId'] = $normalized['elocationId'] !== '' ? $normalized['elocationId'] : null;
                 $syncedFields[] = 'elocationId';
+            }
+
+            // Total de páginas (pageCount)
+            if (!$schemaProps || isset($schemaProps->pageCount)) {
+                $publicationParams['pageCount'] = $normalized['pageCount'] !== '' ? $normalized['pageCount'] : null;
+                $syncedFields[] = 'pageCount';
             }
 
             // Páginas (fpage-lpage)

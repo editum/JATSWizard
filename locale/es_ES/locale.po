@@ -531,7 +531,7 @@ msgid "plugins.generic.jatsWizard.wizard.frontMetaSaveError"
 msgstr "Error al guardar los metadatos de portada"
 
 msgid "plugins.generic.jatsWizard.wizard.frontMetaSyncOjsConfirm"
-msgstr "Esto guardará los metadatos del XML-JATS y actualizará también los campos de la publicación en OJS (título, subtítulo, resumen, palabras clave, DOI, páginas, e-location, fecha de publicación y URL de licencia). ¿Desea continuar?"
+msgstr "Esto guardará los metadatos del XML-JATS y actualizará también los campos de la publicación en OJS (título, subtítulo, resumen, palabras clave, páginas, total de páginas, e-location, fecha de publicación y URL de licencia). ¿Desea continuar?"
 
 msgid "plugins.generic.jatsWizard.wizard.frontMetaSyncOjsSuccess"
 msgstr "Metadatos guardados y sincronizados con la publicación de OJS."

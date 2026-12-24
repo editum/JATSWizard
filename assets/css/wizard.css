@@ -1033,6 +1033,18 @@ fieldset.fm-section > legend.fm-section-legend {
   margin: -0.35rem 0 0.75rem;
 }
 
+.fm-readonly-ojs {
+  background-color: #f1f5f9;
+  color: #475569;
+  cursor: default;
+}
+
+.fm-readonly-ojs.fm-readonly-missing {
+  background-color: #fde8e8;
+  border-color: #f5b7b1;
+  color: #9b1c1c;
+}
+
 /* Editor de texto enriquecido para Resumen (formato básico compatible con OJS/JATS) */
 .fm-richtext-box {
   border: 1px solid #ced4da;

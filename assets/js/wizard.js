@@ -3319,6 +3319,7 @@ class Wizard {
             .on('input.fmScalar change.fmScalar', '.fm-scalar-input', (event) => {
                 if (!this.frontMetaState) return;
                 const el = event.currentTarget;
+                if (el.readOnly) return;
                 const field = el.dataset.fmScalar;
                 if (!field) return;
                 this.frontMetaState[field] = el.value;
@@ -4017,6 +4018,9 @@ class Wizard {
                 input.appendChild(opt);
             }
             input.value = val;
+            if (input.classList.contains('fm-readonly-ojs')) {
+                input.classList.toggle('fm-readonly-missing', val.trim() === '');
+            }
         });
 
         this._renderFrontMetaCoverPreview(this.frontMetaState.issueCoverUrl);
