@@ -804,9 +804,201 @@ body a {
 #articleText xref {
   color: var(--wiz-primary);
   text-decoration: underline;
+  text-decoration-color: rgba(0, 127, 157, 0.45);
   text-underline-offset: 2px;
   cursor: pointer;
   font-weight: 500;
+  border-radius: 3px;
+  padding: 0 2px;
+  margin: 0 -2px;
+  transition: background-color 0.15s ease, color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+#articleText xref:hover,
+#articleText xref:focus-visible,
+#articleText xref.is-hovercard-active {
+  background-color: var(--wiz-primary-soft);
+  color: var(--wiz-primary-hover);
+  text-decoration-color: var(--wiz-primary-hover);
+  outline: none;
+}
+
+#articleText xref:focus-visible {
+  box-shadow: 0 0 0 2px rgba(0, 127, 157, 0.35);
+}
+
+/* ==================== Citation Hovercard (Top-Layer Popover) ==================== */
+#citation-hovercard {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  width: min(420px, calc(100vw - 24px));
+  background: var(--wiz-surface);
+  color: var(--wiz-text);
+  border: 1px solid var(--wiz-border-strong);
+  border-radius: var(--wiz-radius);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+  overflow: visible;
+  z-index: 1060;
+  opacity: 0;
+  transform: translateY(4px) scale(0.98);
+  pointer-events: auto;
+}
+
+#citation-hovercard[data-placement="bottom"] {
+  transform: translateY(-4px) scale(0.98);
+}
+
+#citation-hovercard:is(:popover-open, .\:popover-open) {
+  display: block;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+@supports not selector(:popover-open) {
+  #citation-hovercard:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+@starting-style {
+  #citation-hovercard:popover-open {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  #citation-hovercard[data-placement="bottom"]:popover-open {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #citation-hovercard {
+    transition: opacity 0.18s ease, transform 0.18s ease, display 0.18s ease, overlay 0.18s ease;
+    transition-behavior: allow-discrete;
+  }
+}
+
+/* Directional caret pointing to the active <xref> */
+#citation-hovercard::before,
+#citation-hovercard::after {
+  content: "";
+  position: absolute;
+  left: var(--arrow-x, 50%);
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-style: solid;
+  pointer-events: none;
+}
+
+#citation-hovercard[data-placement="top"]::before {
+  top: 100%;
+  border-width: 7px 7px 0 7px;
+  border-color: var(--wiz-border-strong) transparent transparent transparent;
+}
+
+#citation-hovercard[data-placement="top"]::after {
+  top: calc(100% - 1px);
+  border-width: 6px 6px 0 6px;
+  border-color: var(--wiz-surface) transparent transparent transparent;
+}
+
+#citation-hovercard[data-placement="top"].has-footer::after {
+  border-color: #fef2f2 transparent transparent transparent;
+}
+
+#citation-hovercard[data-placement="bottom"]::before {
+  bottom: 100%;
+  border-width: 0 7px 7px 7px;
+  border-color: transparent transparent var(--wiz-border-strong) transparent;
+}
+
+#citation-hovercard[data-placement="bottom"]::after {
+  bottom: calc(100% - 1px);
+  border-width: 0 6px 6px 6px;
+  border-color: transparent transparent var(--wiz-surface-subtle) transparent;
+}
+
+.citation-hc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--wiz-surface-subtle);
+  border-bottom: 1px solid var(--wiz-border);
+  border-radius: calc(var(--wiz-radius) - 1px) calc(var(--wiz-radius) - 1px) 0 0;
+}
+
+.citation-hc-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--wiz-primary-soft);
+  color: var(--wiz-primary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.citation-hc-kind {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--wiz-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.citation-hc-kind.is-manual {
+  color: #b45309;
+  background: #fef3c7;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.citation-hc-body {
+  padding: 10px 12px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--wiz-text);
+  max-height: 220px;
+  overflow-y: auto;
+  word-break: break-word;
+}
+
+.citation-hc-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 7px 10px;
+  background: #fef2f2;
+  border-top: 1px solid #fecaca;
+  border-radius: 0 0 calc(var(--wiz-radius) - 1px) calc(var(--wiz-radius) - 1px);
+}
+
+.citation-hc-delete-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid #fca5a5;
+  border-radius: var(--wiz-radius-sm);
+  background: #ffffff;
+  color: var(--wiz-danger);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.citation-hc-delete-btn:hover {
+  background: var(--wiz-danger);
+  border-color: var(--wiz-danger);
+  color: #ffffff;
 }
 
 #articleText table {

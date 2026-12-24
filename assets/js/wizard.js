@@ -345,84 +345,282 @@ class Wizard {
             await this.reconvertDocument();
         }
     }
-    _setTooltipsListeners() {
-
-        function showTooltip(xrefElement, referenceContent) {
-
-            if (xrefElement.tooltip) return; // Si ya hay un tooltip, no hacemos nada
-            const tooltip = document.createElement('div');
-            tooltip.style.position = 'absolute';
-            tooltip.style.backgroundColor = 'rgba(0, 0, 0, 0.7)';
-            tooltip.style.color = 'white';
-            tooltip.style.padding = '5px';
-            tooltip.style.borderRadius = '3px';
-            tooltip.innerHTML = referenceContent;
-
-            // Obtener posición del <xref>
-            const rect = xrefElement.getBoundingClientRect();
-            tooltip.style.top = `${rect.top + 30 + window.scrollY}px`; // 30px arriba del elemento
-            tooltip.style.left = `${rect.left + window.scrollX}px`;
-
-            // Agregar tooltip al body
-            document.body.appendChild(tooltip);
-            tooltip.addEventListener('mouseenter', (event) => {
-                xrefElement.retain = true;
-            });
-            tooltip.addEventListener('mouseout', (event) => {
-                xrefElement.retain = false;
-                hideTooltip(xrefElement);
-            });
-            // Almacenamos el tooltip para poder eliminarlo después
-            xrefElement.tooltip = tooltip;
+    _ensureCitationHovercard() {
+        if (this._citationHovercard) {
+            return this._citationHovercard;
+        }
+        let card = document.getElementById('citation-hovercard');
+        if (!card) {
+            card = document.createElement('div');
+            card.id = 'citation-hovercard';
+            card.setAttribute('popover', 'manual');
+            card.setAttribute('role', 'tooltip');
+            card.innerHTML =
+                '<div class="citation-hc-header">' +
+                    '<span class="citation-hc-badge"></span>' +
+                    '<span class="citation-hc-kind"></span>' +
+                '</div>' +
+                '<div class="citation-hc-body"></div>' +
+                '<div class="citation-hc-footer" hidden>' +
+                    '<button type="button" class="citation-hc-delete-btn">' +
+                        '<i class="fa-solid fa-trash-can" aria-hidden="true"></i> ' +
+                        '<span>Eliminar cita manual</span>' +
+                    '</button>' +
+                '</div>';
+            document.body.appendChild(card);
         }
 
-        // Función para ocultar el tooltip
-        function hideTooltip(xrefElement) {
+        this._citationHovercard = card;
+        this._hcActiveXref = null;
+        this._hcOpenTimer = null;
+        this._hcCloseTimer = null;
 
-            if (xrefElement.tooltip) {
-                document.body.removeChild(xrefElement.tooltip);
-                xrefElement.tooltip = null;
+        card.addEventListener('mouseenter', () => {
+            clearTimeout(this._hcCloseTimer);
+        });
+        card.addEventListener('mouseleave', () => {
+            this._scheduleCloseCitationHovercard();
+        });
+        card.addEventListener('focusin', () => {
+            clearTimeout(this._hcCloseTimer);
+        });
+        card.addEventListener('focusout', (e) => {
+            if (!card.contains(e.relatedTarget) && e.relatedTarget !== this._hcActiveXref) {
+                this._scheduleCloseCitationHovercard();
+            }
+        });
+
+        const delBtn = card.querySelector('.citation-hc-delete-btn');
+        if (delBtn) {
+            delBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (this._hcActiveXref) {
+                    this._deleteManualCitationXref(this._hcActiveXref);
+                }
+            });
+        }
+
+        // Dismiss on Escape (WCAG 1.4.13) or page scroll so the card never floats detached
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && this._isCitationHovercardOpen()) {
+                this._hideCitationHovercard();
+            }
+        });
+        window.addEventListener('scroll', () => {
+            if (this._isCitationHovercardOpen()) {
+                this._hideCitationHovercard();
+            }
+        }, { passive: true, capture: true });
+
+        return card;
+    }
+
+    _isCitationHovercardOpen() {
+        const card = this._citationHovercard;
+        if (!card) return false;
+        try {
+            if (card.matches(':popover-open')) return true;
+        } catch (e) { /* fallback */ }
+        return card.classList.contains(':popover-open');
+    }
+
+    _resolveCitationForXref(xrefElement) {
+        if (!xrefElement || !Array.isArray(this.csl)) return null;
+        const rid = xrefElement.getAttribute('rid');
+        if (!rid || !/^bib\d+$/i.test(rid)) return null;
+        const index = parseInt(rid.replace(/^bib/i, ''), 10) - 1;
+        if (index < 0 || index >= this.csl.length) return null;
+
+        const ref = this.csl[index];
+        const isManual = Array.isArray(ref._citations) && ref._citations.includes(xrefElement.textContent);
+        const noteText = (ref.note && String(ref.note).trim() !== '')
+            ? String(ref.note)
+            : [ref.title, ref.issued].filter(Boolean).join(' — ');
+        return { index, number: index + 1, ref, noteText, isManual };
+    }
+
+    _deleteManualCitationXref(xrefElement) {
+        const info = this._resolveCitationForXref(xrefElement);
+        if (!info || !info.isManual) return;
+        const citText = xrefElement.textContent;
+        this._hideCitationHovercard();
+        xrefElement.replaceWith(citText);
+        if (Array.isArray(this.csl[info.index]._citations)) {
+            this.csl[info.index]._citations = this.csl[info.index]._citations.filter(c => c !== citText);
+        }
+        this.setDirty(true);
+    }
+
+    _showCitationHovercard(xrefElement) {
+        const info = this._resolveCitationForXref(xrefElement);
+        if (!info) return;
+
+        const card = this._ensureCitationHovercard();
+        clearTimeout(this._hcOpenTimer);
+        clearTimeout(this._hcCloseTimer);
+
+        if (this._hcActiveXref && this._hcActiveXref !== xrefElement) {
+            this._hcActiveXref.classList.remove('is-hovercard-active');
+        }
+        this._hcActiveXref = xrefElement;
+        xrefElement.classList.add('is-hovercard-active');
+
+        const badge = card.querySelector('.citation-hc-badge');
+        const kind = card.querySelector('.citation-hc-kind');
+        const body = card.querySelector('.citation-hc-body');
+        const footer = card.querySelector('.citation-hc-footer');
+
+        if (badge) badge.textContent = `#${info.number}`;
+        if (kind) {
+            kind.textContent = info.isManual ? 'Cita manual' : 'Referencia';
+            kind.classList.toggle('is-manual', info.isManual);
+        }
+        if (body) body.textContent = info.noteText || '';
+        if (footer) footer.hidden = !info.isManual;
+        card.classList.toggle('has-footer', info.isManual);
+
+        if (typeof card.showPopover === 'function') {
+            try {
+                if (!this._isCitationHovercardOpen()) {
+                    card.showPopover();
+                }
+            } catch (e) {
+                card.classList.add(':popover-open');
+            }
+        } else {
+            card.classList.add(':popover-open');
+        }
+
+        // Viewport-aware placement: prefer above the citation, flip below if clipped
+        const rect = xrefElement.getBoundingClientRect();
+        const cardRect = card.getBoundingClientRect();
+        const pad = 12;
+        const gap = 10;
+
+        let placement = 'top';
+        let top = rect.top - cardRect.height - gap;
+        if (top < pad) {
+            placement = 'bottom';
+            top = rect.bottom + gap;
+            if (top + cardRect.height > window.innerHeight - pad) {
+                top = Math.max(pad, window.innerHeight - cardRect.height - pad);
             }
         }
-        const xrefElements = this.wizard.querySelectorAll('xref');
 
-        xrefElements.forEach(xrefElement => {
-            xrefElement.addEventListener('click', () => {
-                if (xrefElement.deletable) {
-                    xrefElement.replaceWith(xrefElement.textContent);
-                    this.csl[xrefElement.cslIndex]._citations = this.csl[xrefElement.cslIndex]._citations.filter(citation => citation !== xrefElement.textContent);
-                    this.setDirty(true);
+        const anchorCenterX = rect.left + (rect.width / 2);
+        let left = anchorCenterX - (cardRect.width / 2);
+        left = Math.max(pad, Math.min(left, window.innerWidth - cardRect.width - pad));
+
+        const arrowX = Math.max(18, Math.min(anchorCenterX - left, cardRect.width - 18));
+
+        card.dataset.placement = placement;
+        card.style.left = `${Math.round(left)}px`;
+        card.style.top = `${Math.round(top)}px`;
+        card.style.setProperty('--arrow-x', `${Math.round(arrowX)}px`);
+    }
+
+    _scheduleCloseCitationHovercard(delay = 180) {
+        clearTimeout(this._hcOpenTimer);
+        clearTimeout(this._hcCloseTimer);
+        this._hcCloseTimer = setTimeout(() => {
+            this._hideCitationHovercard();
+        }, delay);
+    }
+
+    _hideCitationHovercard() {
+        clearTimeout(this._hcOpenTimer);
+        clearTimeout(this._hcCloseTimer);
+        if (this._hcActiveXref) {
+            this._hcActiveXref.classList.remove('is-hovercard-active');
+            this._hcActiveXref = null;
+        }
+        const card = this._citationHovercard;
+        if (!card) return;
+        if (typeof card.hidePopover === 'function') {
+            try {
+                if (this._isCitationHovercardOpen()) {
+                    card.hidePopover();
                 }
-            });
-            xrefElement.addEventListener('mouseover', () => {
-                const rid = xrefElement.getAttribute('rid'); // Por ejemplo: "bib1"
-                if (!rid) return; // Si no hay atributo rid, no hacemos nada
-                const index = parseInt(rid.replace('bib', ''), 10) - 1; // Extraemos el número y restamos 1
+            } catch (e) { /* ignore */ }
+        }
+        card.classList.remove(':popover-open');
+    }
 
-                // Aseguramos que el índice sea válido
-                if (index >= 0 && index < this.csl.length) {
-                    let referenceContent = this.csl[index].note;
-                    // find if xrefElement.textContent is in this.csl[index]._citations
+    _setTooltipsListeners() {
+        this._ensureCitationHovercard();
+        this._hideCitationHovercard();
 
-                    if (Array.isArray(this.csl[index]._citations) && this.csl[index]._citations.includes(xrefElement.textContent)) {
-                        console.log(this.csl[index]._citations);
-                        xrefElement.deletable = true;
-                        xrefElement.cslIndex = index;
-                        referenceContent += ('<div style="font-size:0.8em;margin-top:5px;color:#ccc;">(<span class="fa-solid fa-trash"></span>Click para eliminar)</div>');
-                    } else {
-                        xrefElement.deletable = false;
-                    }
-                    //Add remove button to referenceContent
+        const articleEl = this.wizard.querySelector('#articleText');
+        if (!articleEl) return;
 
-                    showTooltip(xrefElement, referenceContent);
-                }
-            });
+        // Wire keyboard accessibility attributes on every citation <xref>
+        articleEl.querySelectorAll('xref[rid]').forEach((xref) => {
+            const rid = xref.getAttribute('rid') || '';
+            if (/^bib\d+$/i.test(rid)) {
+                xref.setAttribute('tabindex', '0');
+                xref.setAttribute('aria-describedby', 'citation-hovercard');
+            }
+        });
 
-            xrefElement.addEventListener('mouseout', () => {
-                setTimeout(() => {
-                    if (!xrefElement.retain) hideTooltip(xrefElement);
-                }, 1000);
-            });
+        // Bind delegated listeners ONCE so re-runs after assigning citations never stack duplicate handlers
+        if (this._citationHovercardBound) return;
+        this._citationHovercardBound = true;
+
+        articleEl.addEventListener('mouseover', (e) => {
+            const xref = e.target.closest('xref[rid]');
+            if (!xref || !articleEl.contains(xref)) return;
+            if (e.relatedTarget && xref.contains(e.relatedTarget)) return;
+            if (!this._resolveCitationForXref(xref)) return;
+
+            clearTimeout(this._hcCloseTimer);
+            clearTimeout(this._hcOpenTimer);
+
+            if (this._hcActiveXref === xref && this._isCitationHovercardOpen()) {
+                return;
+            }
+
+            // Warm transition (0ms) if another citation hovercard is already visible; otherwise 220ms hover-intent delay
+            const delay = this._isCitationHovercardOpen() ? 0 : 220;
+            this._hcOpenTimer = setTimeout(() => {
+                this._showCitationHovercard(xref);
+            }, delay);
+        });
+
+        articleEl.addEventListener('mouseout', (e) => {
+            const xref = e.target.closest('xref[rid]');
+            if (!xref || !articleEl.contains(xref)) return;
+            if (e.relatedTarget && (xref.contains(e.relatedTarget) || (this._citationHovercard && this._citationHovercard.contains(e.relatedTarget)))) {
+                return;
+            }
+            this._scheduleCloseCitationHovercard(180);
+        });
+
+        articleEl.addEventListener('focusin', (e) => {
+            const xref = e.target.closest('xref[rid]');
+            if (!xref || !articleEl.contains(xref)) return;
+            if (!this._resolveCitationForXref(xref)) return;
+            clearTimeout(this._hcCloseTimer);
+            clearTimeout(this._hcOpenTimer);
+            this._showCitationHovercard(xref);
+        });
+
+        articleEl.addEventListener('focusout', (e) => {
+            const xref = e.target.closest('xref[rid]');
+            if (!xref || !articleEl.contains(xref)) return;
+            if (e.relatedTarget && this._citationHovercard && this._citationHovercard.contains(e.relatedTarget)) {
+                return;
+            }
+            this._scheduleCloseCitationHovercard(120);
+        });
+
+        articleEl.addEventListener('click', (e) => {
+            const xref = e.target.closest('xref[rid]');
+            if (!xref || !articleEl.contains(xref)) return;
+            const info = this._resolveCitationForXref(xref);
+            if (info && info.isManual) {
+                this._deleteManualCitationXref(xref);
+            }
         });
     }
     _updateSteps() {
