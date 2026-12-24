@@ -166,7 +166,7 @@
                                 <div class="fm-ml-field" data-fm-ml="subtitle" data-fm-type="text" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmSubtitle"}"></div>
                             </div>
                             <div class="col-12">
-                                <div class="fm-ml-field" data-fm-ml="abstract" data-fm-type="textarea" data-fm-rows="5" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmAbstract"}"></div>
+                                <div class="fm-ml-field" data-fm-ml="abstract" data-fm-type="richtext" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmAbstract"}"></div>
                             </div>
                             <div class="col-12">
                                 <div class="fm-ml-field" data-fm-ml="keywords" data-fm-type="keywords" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmKeywords"}"></div>

@@ -1032,3 +1032,119 @@ fieldset.fm-section > legend.fm-section-legend {
   color: #64748b;
   margin: -0.35rem 0 0.75rem;
 }
+
+/* Editor de texto enriquecido para Resumen (formato básico compatible con OJS/JATS) */
+.fm-richtext-box {
+  border: 1px solid #ced4da;
+  border-radius: 4px;
+  background: #fff;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fm-richtext-box:focus-within {
+  border-color: #007F9D;
+  box-shadow: 0 0 0 2px rgba(0, 127, 157, 0.2);
+}
+
+.fm-richtext-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 6px;
+  background: #f8fafc;
+  border-bottom: 1px solid #dce3ea;
+  border-radius: 4px 4px 0 0;
+}
+
+.fm-richtext-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #334155;
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.fm-richtext-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.fm-richtext-btn.active,
+.fm-richtext-btn[aria-pressed="true"] {
+  background: #dbeafe;
+  color: #00586d;
+  border-color: #93c5fd;
+}
+
+.fm-richtext-btn:focus-visible {
+  outline: 2px solid #007F9D;
+  outline-offset: 1px;
+}
+
+.fm-richtext-sep {
+  display: inline-block;
+  width: 1px;
+  height: 18px;
+  background: #cbd5e1;
+  margin: 0 4px;
+}
+
+.fm-richtext-linkbar {
+  display: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #dce3ea;
+}
+
+.fm-richtext-linkbar.open {
+  display: flex;
+}
+
+.fm-richtext-linkbar input[type="url"] {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.fm-richtext-editor {
+  min-height: 150px;
+  max-height: 360px;
+  overflow-y: auto;
+  resize: vertical;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #212529;
+  outline: none;
+}
+
+.fm-richtext-editor p {
+  margin: 0 0 0.6rem 0;
+  text-indent: 0;
+}
+
+.fm-richtext-editor p:last-child {
+  margin-bottom: 0;
+}
+
+.fm-richtext-editor a {
+  color: #007F9D;
+  text-decoration: underline;
+}
+
+.fm-richtext-editor sup,
+.fm-richtext-editor sub {
+  font-size: 0.75em;
+}

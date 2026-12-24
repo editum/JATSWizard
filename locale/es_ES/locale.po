@@ -562,3 +562,33 @@ msgstr "Personalización exclusiva para el XML-JATS de este artículo: no se sin
 
 msgid "plugins.generic.jatsWizard.wizard.fmXmlOnlySectionNote"
 msgstr "Los cambios en esta sección se aplican únicamente al XML-JATS de este artículo y no se sincronizan con OJS."
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichBold"
+msgstr "Negrita"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichItalic"
+msgstr "Cursiva"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichSup"
+msgstr "Superíndice"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichSub"
+msgstr "Subíndice"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichLink"
+msgstr "Insertar / editar enlace"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichUnlink"
+msgstr "Quitar enlace"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichLinkPlaceholder"
+msgstr "https://ejemplo.org"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichLinkApply"
+msgstr "Aplicar"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichLinkCancel"
+msgstr "Cancelar"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichLinkInvalid"
+msgstr "Introduzca una URL válida que empiece por http://, https:// o mailto:."

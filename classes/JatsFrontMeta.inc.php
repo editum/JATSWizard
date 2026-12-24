@@ -194,9 +194,9 @@ class JatsFrontMeta
 		$subtitleRaw = $submission ? $submission->getSubtitle(null) : [];
 		$abstractRaw = $submission ? $submission->getAbstract(null) : [];
 
-		$titleMap = self::extractLocalizedMap($titleRaw, $localeKeys, false);
-		$subtitleMap = self::extractLocalizedMap($subtitleRaw, $localeKeys, false);
-		$abstractMap = self::extractLocalizedMap($abstractRaw, $localeKeys, true);
+		$titleMap = self::extractLocalizedMap($titleRaw, $localeKeys, 'inline');
+		$subtitleMap = self::extractLocalizedMap($subtitleRaw, $localeKeys, 'inline');
+		$abstractMap = self::extractLocalizedMap($abstractRaw, $localeKeys, 'richtext');
 
 		$keywordsRaw = ($publication && is_array($publication->getData('keywords')))
 			? $publication->getData('keywords')
@@ -377,9 +377,9 @@ class JatsFrontMeta
 		}
 
 		foreach (self::getMultilingualTextFields() as $field) {
-			$preserveParagraphs = ($field === 'abstract');
+			$mode = ($field === 'abstract') ? 'richtext' : 'inline';
 			$rawMap = isset($payload[$field]) && is_array($payload[$field]) ? $payload[$field] : [];
-			$out[$field] = self::extractLocalizedMap($rawMap, $locales, $preserveParagraphs);
+			$out[$field] = self::extractLocalizedMap($rawMap, $locales, $mode);
 		}
 
 		$rawKeywords = isset($payload['keywords']) && is_array($payload['keywords']) ? $payload['keywords'] : [];
@@ -427,6 +427,195 @@ class JatsFrontMeta
 			$htmlParts[] = '<p>' . $escaped . '</p>';
 		}
 		return implode('', $htmlParts);
+	}
+
+	/**
+	 * Sanea el HTML enriquecido del resumen permitiendo únicamente párrafos y
+	 * los formatos básicos compatibles con OJS y JATS:
+	 * <p>, <br>, <strong> (<b>), <em> (<i>), <sup>, <sub> y <a href="http(s)|mailto">.
+	 *
+	 * Si recibe texto plano sin etiquetas, lo convierte automáticamente a <p>...</p>.
+	 * Si el contenido resultante no tiene texto visible, devuelve ''.
+	 *
+	 * @param mixed $value
+	 * @return string
+	 */
+	public static function sanitizeAbstractHtml($value)
+	{
+		if ($value === null || is_array($value) || is_object($value)) {
+			return '';
+		}
+		$raw = trim((string) $value);
+		if ($raw === '') {
+			return '';
+		}
+
+		// Texto plano sin etiquetas HTML -> envolver en párrafos <p>
+		if (strpos($raw, '<') === false) {
+			return self::plainTextToOjsHtml($raw);
+		}
+
+		$prevErrors = libxml_use_internal_errors(true);
+		$dom = new DOMDocument('1.0', 'UTF-8');
+		$wrapped = '<!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body><div id="fm-abstract-root">' . $raw . '</div></body></html>';
+		$loaded = @$dom->loadHTML($wrapped);
+		libxml_clear_errors();
+		libxml_use_internal_errors($prevErrors);
+
+		if (!$loaded) {
+			return self::plainTextToOjsHtml($raw);
+		}
+
+		$root = $dom->getElementById('fm-abstract-root');
+		if (!$root) {
+			return self::plainTextToOjsHtml($raw);
+		}
+
+		$paragraphs = [];
+		$currentBuf = '';
+
+		$flushBuffer = function () use (&$paragraphs, &$currentBuf) {
+			$trimmed = self::trimHtmlEdges($currentBuf);
+			if (self::hasVisibleText($trimmed)) {
+				$paragraphs[] = '<p>' . $trimmed . '</p>';
+			}
+			$currentBuf = '';
+		};
+
+		$blockTags = ['p', 'div', 'li', 'blockquote', 'section', 'article', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
+		$dropTags = ['script', 'style', 'iframe', 'object', 'embed', 'noscript', 'svg', 'head', 'meta', 'title'];
+
+		$collectInline = function (DOMNode $node) use (&$collectInline, $dropTags) {
+			if ($node->nodeType === XML_TEXT_NODE) {
+				$txt = str_replace("\xC2\xA0", ' ', (string) $node->nodeValue);
+				$txt = preg_replace('/[\r\n\t]+/', ' ', $txt);
+				return htmlspecialchars($txt, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+			}
+			if ($node->nodeType !== XML_ELEMENT_NODE) {
+				return '';
+			}
+			$tag = strtolower($node->nodeName);
+			if (in_array($tag, $dropTags, true)) {
+				return '';
+			}
+			if ($tag === 'br') {
+				return '<br>';
+			}
+
+			$inner = '';
+			foreach ($node->childNodes as $child) {
+				$inner .= $collectInline($child);
+			}
+
+			if ($tag === 'b' || $tag === 'strong') {
+				return self::hasVisibleText($inner) ? '<strong>' . $inner . '</strong>' : '';
+			}
+			if ($tag === 'i' || $tag === 'em') {
+				return self::hasVisibleText($inner) ? '<em>' . $inner . '</em>' : '';
+			}
+			if ($tag === 'sup') {
+				return self::hasVisibleText($inner) ? '<sup>' . $inner . '</sup>' : '';
+			}
+			if ($tag === 'sub') {
+				return self::hasVisibleText($inner) ? '<sub>' . $inner . '</sub>' : '';
+			}
+			if ($tag === 'a') {
+				$href = self::sanitizeHref($node->hasAttribute('href') ? $node->getAttribute('href') : '');
+				if ($href !== '' && self::hasVisibleText($inner)) {
+					return '<a href="' . htmlspecialchars($href, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">' . $inner . '</a>';
+				}
+				return $inner;
+			}
+			return $inner;
+		};
+
+		$walkBlocks = function (DOMNode $parent) use (&$walkBlocks, &$currentBuf, $flushBuffer, $collectInline, $blockTags, $dropTags) {
+			foreach ($parent->childNodes as $child) {
+				if ($child->nodeType === XML_ELEMENT_NODE) {
+					$tag = strtolower($child->nodeName);
+					if (in_array($tag, $dropTags, true)) {
+						continue;
+					}
+					if (in_array($tag, $blockTags, true)) {
+						$flushBuffer();
+						$hasNestedBlock = false;
+						foreach ($child->childNodes as $sub) {
+							if ($sub->nodeType === XML_ELEMENT_NODE && in_array(strtolower($sub->nodeName), $blockTags, true)) {
+								$hasNestedBlock = true;
+								break;
+							}
+						}
+						if ($hasNestedBlock) {
+							$walkBlocks($child);
+						} else {
+							$buf = '';
+							foreach ($child->childNodes as $sub) {
+								$buf .= $collectInline($sub);
+							}
+							$currentBuf .= $buf;
+							$flushBuffer();
+						}
+						continue;
+					}
+					if ($tag === 'ul' || $tag === 'ol') {
+						$flushBuffer();
+						$walkBlocks($child);
+						continue;
+					}
+				}
+				$currentBuf .= $collectInline($child);
+			}
+		};
+
+		$walkBlocks($root);
+		$flushBuffer();
+
+		return implode('', $paragraphs);
+	}
+
+	/**
+	 * Valida y normaliza una URL de enlace permitiendo únicamente http, https o mailto.
+	 *
+	 * @param string $href
+	 * @return string
+	 */
+	public static function sanitizeHref($href)
+	{
+		$clean = trim((string) $href);
+		if ($clean === '') {
+			return '';
+		}
+		if (preg_match('/^(https?:\/\/|mailto:)/i', $clean)) {
+			return $clean;
+		}
+		return '';
+	}
+
+	/**
+	 * Comprueba si un fragmento HTML contiene texto visible no vacío.
+	 *
+	 * @param string $html
+	 * @return bool
+	 */
+	private static function hasVisibleText($html)
+	{
+		$text = html_entity_decode(strip_tags((string) $html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		$text = str_replace("\xC2\xA0", ' ', $text);
+		return trim($text) !== '';
+	}
+
+	/**
+	 * Elimina espacios y saltos <br> sobrantes al inicio y final de un párrafo HTML.
+	 *
+	 * @param string $html
+	 * @return string
+	 */
+	private static function trimHtmlEdges($html)
+	{
+		$html = trim((string) $html);
+		$html = preg_replace('/^(?:\s|<br\s*\/?>)+/i', '', $html);
+		$html = preg_replace('/(?:\s|<br\s*\/?>)+$/i', '', $html);
+		return trim((string) $html);
 	}
 
 	/**
@@ -504,11 +693,17 @@ class JatsFrontMeta
 	 *
 	 * @param mixed $raw
 	 * @param array $locales
-	 * @param bool $multiline
+	 * @param string|bool $mode 'inline', 'multiline' o 'richtext'
 	 * @return array
 	 */
-	private static function extractLocalizedMap($raw, array $locales = [], $multiline = false)
+	private static function extractLocalizedMap($raw, array $locales = [], $mode = 'inline')
 	{
+		if ($mode === true) {
+			$mode = 'multiline';
+		} elseif ($mode === false) {
+			$mode = 'inline';
+		}
+
 		$result = [];
 		foreach ($locales as $loc) {
 			$locStr = trim((string) $loc);
@@ -523,7 +718,13 @@ class JatsFrontMeta
 				if ($locStr === '') {
 					continue;
 				}
-				$cleaned = $multiline ? self::cleanMultilineText($val) : self::cleanInlineText($val);
+				if ($mode === 'richtext') {
+					$cleaned = self::sanitizeAbstractHtml($val);
+				} elseif ($mode === 'multiline') {
+					$cleaned = self::cleanMultilineText($val);
+				} else {
+					$cleaned = self::cleanInlineText($val);
+				}
 				if ($cleaned !== '' || array_key_exists($locStr, $result)) {
 					$result[$locStr] = $cleaned;
 				}

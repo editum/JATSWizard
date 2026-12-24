@@ -3507,7 +3507,425 @@ class Wizard {
         if (type === 'keywords') {
             return Array.isArray(map[locale]) && map[locale].some((k) => String(k || '').trim() !== '');
         }
+        if (type === 'richtext') {
+            return this._hasRichVisibleText(map[locale]);
+        }
         return String(map[locale] || '').trim() !== '';
+    }
+
+    _hasRichVisibleText(html) {
+        const raw = String(html || '');
+        if (!raw.trim()) return false;
+        if (raw.indexOf('<') === -1) return raw.trim() !== '';
+        const doc = new DOMParser().parseFromString('<div>' + raw + '</div>', 'text/html');
+        const text = (doc.body.textContent || '').replace(/\u00A0/g, ' ');
+        return text.trim() !== '';
+    }
+
+    _sanitizeRichHref(href) {
+        const clean = String(href || '').trim();
+        if (!clean) return '';
+        if (/^(https?:\/\/|mailto:)/i.test(clean)) {
+            return clean;
+        }
+        return '';
+    }
+
+    _sanitizeRichHtml(rawInput) {
+        const raw = String(rawInput || '').trim();
+        if (!raw) return '';
+        if (raw.indexOf('<') === -1) {
+            return raw
+                .replace(/\r\n|\r/g, '\n')
+                .split(/\n{2,}/)
+                .map((p) => p.trim())
+                .filter(Boolean)
+                .map((p) => '<p>' + this._escapeHtml(p).replace(/\n/g, '<br>') + '</p>')
+                .join('');
+        }
+
+        const parser = new DOMParser();
+        const doc = parser.parseFromString('<div id="fm-rt-root">' + raw + '</div>', 'text/html');
+        const root = doc.getElementById('fm-rt-root');
+        if (!root) return '';
+
+        const blockTags = new Set(['p', 'div', 'li', 'blockquote', 'section', 'article', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+        const dropTags = new Set(['script', 'style', 'iframe', 'object', 'embed', 'noscript', 'svg', 'head', 'meta', 'title']);
+        const paragraphs = [];
+        let currentBuf = '';
+
+        const trimEdges = (html) => String(html || '')
+            .trim()
+            .replace(/^(?:\s|<br\s*\/?>)+/i, '')
+            .replace(/(?:\s|<br\s*\/?>)+$/i, '')
+            .trim();
+
+        const flushBuf = () => {
+            const trimmed = trimEdges(currentBuf);
+            if (this._hasRichVisibleText(trimmed)) {
+                paragraphs.push('<p>' + trimmed + '</p>');
+            }
+            currentBuf = '';
+        };
+
+        const collectInline = (node) => {
+            if (node.nodeType === Node.TEXT_NODE) {
+                const txt = (node.nodeValue || '').replace(/\u00A0/g, ' ').replace(/[\r\n\t]+/g, ' ');
+                return this._escapeHtml(txt);
+            }
+            if (node.nodeType !== Node.ELEMENT_NODE) return '';
+            const tag = node.tagName.toLowerCase();
+            if (dropTags.has(tag)) return '';
+            if (tag === 'br') return '<br>';
+
+            let inner = '';
+            node.childNodes.forEach((child) => { inner += collectInline(child); });
+
+            if (tag === 'b' || tag === 'strong') {
+                return this._hasRichVisibleText(inner) ? '<strong>' + inner + '</strong>' : '';
+            }
+            if (tag === 'i' || tag === 'em') {
+                return this._hasRichVisibleText(inner) ? '<em>' + inner + '</em>' : '';
+            }
+            if (tag === 'sup') {
+                return this._hasRichVisibleText(inner) ? '<sup>' + inner + '</sup>' : '';
+            }
+            if (tag === 'sub') {
+                return this._hasRichVisibleText(inner) ? '<sub>' + inner + '</sub>' : '';
+            }
+            if (tag === 'a') {
+                const href = this._sanitizeRichHref(node.getAttribute('href'));
+                if (href && this._hasRichVisibleText(inner)) {
+                    return '<a href="' + this._escapeHtml(href) + '">' + inner + '</a>';
+                }
+                return inner;
+            }
+            return inner;
+        };
+
+        const walkBlocks = (parent) => {
+            parent.childNodes.forEach((child) => {
+                if (child.nodeType === Node.ELEMENT_NODE) {
+                    const tag = child.tagName.toLowerCase();
+                    if (dropTags.has(tag)) return;
+                    if (blockTags.has(tag)) {
+                        flushBuf();
+                        const hasNestedBlock = Array.from(child.childNodes).some(
+                            (sub) => sub.nodeType === Node.ELEMENT_NODE && blockTags.has(sub.tagName.toLowerCase())
+                        );
+                        if (hasNestedBlock) {
+                            walkBlocks(child);
+                        } else {
+                            let buf = '';
+                            child.childNodes.forEach((sub) => { buf += collectInline(sub); });
+                            currentBuf += buf;
+                            flushBuf();
+                        }
+                        return;
+                    }
+                    if (tag === 'ul' || tag === 'ol') {
+                        flushBuf();
+                        walkBlocks(child);
+                        return;
+                    }
+                }
+                currentBuf += collectInline(child);
+            });
+        };
+
+        walkBlocks(root);
+        flushBuf();
+        return paragraphs.join('');
+    }
+
+    _getClosestAnchorInEditor(editorEl) {
+        const sel = window.getSelection();
+        if (!sel || sel.rangeCount === 0) return null;
+        let node = sel.anchorNode;
+        while (node && node !== editorEl) {
+            if (node.nodeType === Node.ELEMENT_NODE && node.tagName.toLowerCase() === 'a') {
+                return node;
+            }
+            node = node.parentNode;
+        }
+        return null;
+    }
+
+    _unwrapAnchorElement(anchorEl) {
+        if (!anchorEl || !anchorEl.parentNode) return;
+        const parent = anchorEl.parentNode;
+        while (anchorEl.firstChild) {
+            parent.insertBefore(anchorEl.firstChild, anchorEl);
+        }
+        parent.removeChild(anchorEl);
+    }
+
+    _initRichTextField(wrapper, field, activeLocale) {
+        const editorEl = wrapper.querySelector('.fm-richtext-editor');
+        const toolbarEl = wrapper.querySelector('.fm-richtext-toolbar');
+        const linkbarEl = wrapper.querySelector('.fm-richtext-linkbar');
+        const linkInput = wrapper.querySelector('.fm-richtext-link-input');
+        const linkApplyBtn = wrapper.querySelector('.fm-richtext-link-apply');
+        const linkRemoveBtn = wrapper.querySelector('.fm-richtext-link-remove');
+        const linkCancelBtn = wrapper.querySelector('.fm-richtext-link-cancel');
+        const selectEl = wrapper.querySelector('.fm-textarea-locale-select');
+        const labelEl = wrapper.querySelector('.fm-richtext-label');
+
+        if (!editorEl || !toolbarEl) return;
+
+        let savedRange = null;
+        let editingAnchor = null;
+
+        const syncValue = () => {
+            const loc = this.frontMetaFieldLocales[field] || activeLocale;
+            this.frontMetaState[field][loc] = this._sanitizeRichHtml(editorEl.innerHTML);
+            this._updateFrontMetaFieldStatus(wrapper);
+            this.setFrontMetaDirty(true);
+        };
+
+        const updateToolbarState = () => {
+            const sel = window.getSelection();
+            const inEditor = sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode);
+            toolbarEl.querySelectorAll('.fm-richtext-btn[data-cmd]').forEach((btn) => {
+                const cmd = btn.dataset.cmd;
+                let active = false;
+                if (inEditor) {
+                    if (cmd === 'link') {
+                        active = Boolean(this._getClosestAnchorInEditor(editorEl));
+                    } else if (cmd !== 'unlink') {
+                        try {
+                            active = document.queryCommandState(cmd);
+                        } catch (e) {
+                            active = false;
+                        }
+                    }
+                }
+                btn.classList.toggle('active', active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+
+            const unlinkBtn = toolbarEl.querySelector('.fm-richtext-btn[data-cmd="unlink"]');
+            if (unlinkBtn) {
+                const insideLink = Boolean(inEditor && this._getClosestAnchorInEditor(editorEl));
+                unlinkBtn.style.display = insideLink ? '' : 'none';
+            }
+        };
+
+        const closeLinkbar = (restoreFocus = false) => {
+            if (!linkbarEl) return;
+            linkbarEl.classList.remove('open');
+            savedRange = null;
+            editingAnchor = null;
+            if (restoreFocus) {
+                editorEl.focus();
+            }
+        };
+
+        const openLinkbar = () => {
+            if (!linkbarEl || !linkInput) return;
+            const sel = window.getSelection();
+            editingAnchor = this._getClosestAnchorInEditor(editorEl);
+            if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
+                savedRange = sel.getRangeAt(0).cloneRange();
+            } else {
+                savedRange = null;
+            }
+            linkInput.value = editingAnchor ? (editingAnchor.getAttribute('href') || '') : '';
+            if (linkRemoveBtn) {
+                linkRemoveBtn.style.display = editingAnchor ? '' : 'none';
+            }
+            linkbarEl.classList.add('open');
+            linkInput.focus();
+            linkInput.select();
+        };
+
+        const applyLink = () => {
+            if (!linkInput) return;
+            let rawUrl = linkInput.value.trim();
+            if (!rawUrl) {
+                if (editingAnchor) {
+                    this._unwrapAnchorElement(editingAnchor);
+                    closeLinkbar(true);
+                    syncValue();
+                    updateToolbarState();
+                } else {
+                    closeLinkbar(true);
+                }
+                return;
+            }
+            if (!/^(https?:\/\/|mailto:)/i.test(rawUrl)) {
+                if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawUrl)) {
+                    rawUrl = 'mailto:' + rawUrl;
+                } else if (/^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(rawUrl)) {
+                    rawUrl = 'https://' + rawUrl;
+                }
+            }
+            const validHref = this._sanitizeRichHref(rawUrl);
+            if (!validHref) {
+                alert((window.WIZARD_I18N && window.WIZARD_I18N.fmRichLinkInvalid) || 'Introduzca una URL válida (https://..., http://... o mailto:...)');
+                linkInput.focus();
+                return;
+            }
+
+            editorEl.focus();
+            if (editingAnchor && editorEl.contains(editingAnchor)) {
+                editingAnchor.setAttribute('href', validHref);
+            } else {
+                const sel = window.getSelection();
+                if (savedRange && sel) {
+                    sel.removeAllRanges();
+                    sel.addRange(savedRange);
+                }
+                if (sel && sel.rangeCount > 0 && !sel.isCollapsed && editorEl.contains(sel.anchorNode)) {
+                    document.execCommand('createLink', false, validHref);
+                } else {
+                    const a = document.createElement('a');
+                    a.href = validHref;
+                    a.textContent = validHref;
+                    if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
+                        const range = sel.getRangeAt(0);
+                        range.deleteContents();
+                        range.insertNode(a);
+                        range.setStartAfter(a);
+                        range.collapse(true);
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                    } else {
+                        editorEl.appendChild(a);
+                    }
+                }
+            }
+
+            closeLinkbar(true);
+            syncValue();
+            updateToolbarState();
+        };
+
+        if (labelEl) {
+            labelEl.addEventListener('click', () => editorEl.focus());
+        }
+
+        toolbarEl.querySelectorAll('.fm-richtext-btn').forEach((btn) => {
+            btn.addEventListener('mousedown', (e) => {
+                // Evita perder la selección del editor al pulsar un botón de formato
+                e.preventDefault();
+            });
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                const cmd = btn.dataset.cmd;
+                if (!cmd) return;
+                if (cmd === 'link') {
+                    if (linkbarEl && linkbarEl.classList.contains('open')) {
+                        closeLinkbar(true);
+                    } else {
+                        openLinkbar();
+                    }
+                    return;
+                }
+                if (cmd === 'unlink') {
+                    const anchor = this._getClosestAnchorInEditor(editorEl);
+                    if (anchor) {
+                        this._unwrapAnchorElement(anchor);
+                        closeLinkbar(true);
+                        syncValue();
+                        updateToolbarState();
+                    }
+                    return;
+                }
+                editorEl.focus();
+                if (cmd === 'superscript' && document.queryCommandState('subscript')) {
+                    document.execCommand('subscript', false, null);
+                } else if (cmd === 'subscript' && document.queryCommandState('superscript')) {
+                    document.execCommand('superscript', false, null);
+                }
+                document.execCommand(cmd, false, null);
+                syncValue();
+                updateToolbarState();
+            });
+        });
+
+        if (linkApplyBtn) {
+            linkApplyBtn.addEventListener('click', applyLink);
+        }
+        if (linkRemoveBtn) {
+            linkRemoveBtn.addEventListener('click', () => {
+                if (editingAnchor) {
+                    this._unwrapAnchorElement(editingAnchor);
+                    syncValue();
+                }
+                closeLinkbar(true);
+                updateToolbarState();
+            });
+        }
+        if (linkCancelBtn) {
+            linkCancelBtn.addEventListener('click', () => closeLinkbar(true));
+        }
+        if (linkInput) {
+            linkInput.addEventListener('keydown', (e) => {
+                if (e.isComposing) return;
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    applyLink();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    closeLinkbar(true);
+                }
+            });
+        }
+
+        editorEl.addEventListener('input', () => {
+            syncValue();
+            updateToolbarState();
+        });
+        editorEl.addEventListener('keyup', updateToolbarState);
+        editorEl.addEventListener('mouseup', updateToolbarState);
+        editorEl.addEventListener('focus', updateToolbarState);
+
+        // Evitar que al hacer clic en un enlace dentro del editor se navegue fuera
+        editorEl.addEventListener('click', (e) => {
+            const anchor = e.target.closest('a');
+            if (anchor && editorEl.contains(anchor)) {
+                e.preventDefault();
+                updateToolbarState();
+            }
+        });
+
+        // Saneado de pegado: conserva solo negrita, cursiva, sup, sub, enlaces y párrafos
+        editorEl.addEventListener('paste', (e) => {
+            e.preventDefault();
+            const clipboard = e.clipboardData || window.clipboardData;
+            const rawHtml = clipboard ? clipboard.getData('text/html') : '';
+            const rawText = clipboard ? clipboard.getData('text/plain') : '';
+            const cleanHtml = rawHtml
+                ? this._sanitizeRichHtml(rawHtml)
+                : this._sanitizeRichHtml(rawText);
+
+            if (!cleanHtml) return;
+            // Si el editor está vacío, insertamos los párrafos tal cual; si pegamos en medio de un párrafo y solo viene 1 <p>, insertamos su contenido inline
+            const singleParaMatch = cleanHtml.match(/^<p>([\s\S]*)<\/p>$/);
+            const isSinglePara = singleParaMatch && singleParaMatch[1].indexOf('</p>') === -1;
+            const htmlToInsert = (isSinglePara && this._hasRichVisibleText(editorEl.innerHTML))
+                ? singleParaMatch[1]
+                : cleanHtml;
+
+            document.execCommand('insertHTML', false, htmlToInsert);
+            syncValue();
+            updateToolbarState();
+        });
+
+        if (selectEl) {
+            selectEl.addEventListener('change', () => {
+                const nextLoc = selectEl.value;
+                this.frontMetaFieldLocales[field] = nextLoc;
+                closeLinkbar(false);
+                const nextHtml = this.frontMetaState[field][nextLoc] != null
+                    ? this._sanitizeRichHtml(this.frontMetaState[field][nextLoc])
+                    : '';
+                editorEl.innerHTML = nextHtml;
+                editorEl.focus();
+                updateToolbarState();
+            });
+        }
     }
 
     _updateFrontMetaFieldStatus(wrapperEl) {
@@ -3610,6 +4028,7 @@ class Wizard {
         const keywordsHint = (window.WIZARD_I18N && window.WIZARD_I18N.frontMetaKeywordsHint) || 'Separe las palabras clave con punto y coma (;)';
         const xmlOnlyBadgeText = (window.WIZARD_I18N && window.WIZARD_I18N.fmXmlOnlyBadge) || 'Solo XML';
         const xmlOnlyTooltip = (window.WIZARD_I18N && window.WIZARD_I18N.fmXmlOnlyTooltip) || 'Solo para el XML-JATS de este artículo (no se sincroniza con OJS)';
+        const i18n = window.WIZARD_I18N || {};
 
         formEl.querySelectorAll('.fm-ml-field').forEach((wrapper) => {
             const field = wrapper.dataset.fmMl;
@@ -3626,6 +4045,7 @@ class Wizard {
             this.frontMetaFieldLocales[field] = activeLocale;
 
             const inputId = 'fm-input-' + field;
+            const labelId = 'fm-label-' + field;
             const statusId = 'fm-status-' + field;
             const hintId = 'fm-hint-' + field;
             const describedBy = [
@@ -3653,7 +4073,33 @@ class Wizard {
             }).join('');
 
             let html = '';
-            if (type === 'textarea') {
+            if (type === 'richtext') {
+                const safeHtml = this._sanitizeRichHtml(currentVal);
+                html += `<div class="fm-ml-header">`;
+                html += `<label id="${this._escapeHtml(labelId)}" class="form-label small fw-semibold d-flex align-items-center flex-wrap gap-1 fm-richtext-label"><span>${this._escapeHtml(label)}</span>${xmlOnlyBadgeHtml}</label>`;
+                if (isMultilingual) {
+                    html += `<select class="form-select form-select-sm fm-textarea-locale-select" aria-label="${this._escapeHtml(langSelectAriaLabel + ': ' + label)}">${optionsHtml}</select>`;
+                }
+                html += `</div>`;
+                html += `<div class="fm-richtext-box">`;
+                html += `  <div class="fm-richtext-toolbar" role="toolbar" aria-label="${this._escapeHtml(label)}">`;
+                html += `    <button type="button" class="fm-richtext-btn" data-cmd="bold" aria-pressed="false" title="${this._escapeHtml(i18n.fmRichBold || 'Negrita')}"><strong>B</strong></button>`;
+                html += `    <button type="button" class="fm-richtext-btn" data-cmd="italic" aria-pressed="false" title="${this._escapeHtml(i18n.fmRichItalic || 'Cursiva')}"><em>I</em></button>`;
+                html += `    <button type="button" class="fm-richtext-btn" data-cmd="superscript" aria-pressed="false" title="${this._escapeHtml(i18n.fmRichSup || 'Superíndice')}">x<sup>2</sup></button>`;
+                html += `    <button type="button" class="fm-richtext-btn" data-cmd="subscript" aria-pressed="false" title="${this._escapeHtml(i18n.fmRichSub || 'Subíndice')}">x<sub>2</sub></button>`;
+                html += `    <span class="fm-richtext-sep" aria-hidden="true"></span>`;
+                html += `    <button type="button" class="fm-richtext-btn" data-cmd="link" aria-pressed="false" title="${this._escapeHtml(i18n.fmRichLink || 'Insertar / editar enlace')}"><i class="fa-solid fa-link" aria-hidden="true"></i></button>`;
+                html += `    <button type="button" class="fm-richtext-btn" data-cmd="unlink" style="display:none;" title="${this._escapeHtml(i18n.fmRichUnlink || 'Quitar enlace')}"><i class="fa-solid fa-link-slash" aria-hidden="true"></i></button>`;
+                html += `  </div>`;
+                html += `  <div class="fm-richtext-linkbar">`;
+                html += `    <input type="url" class="form-control form-control-sm fm-richtext-link-input" placeholder="${this._escapeHtml(i18n.fmRichLinkPlaceholder || 'https://...')}" autocorrect="off" autocapitalize="none" spellcheck="false">`;
+                html += `    <button type="button" class="btn btn-sm btn-primary fm-richtext-link-apply">${this._escapeHtml(i18n.fmRichLinkApply || 'Aplicar')}</button>`;
+                html += `    <button type="button" class="btn btn-sm btn-outline-danger fm-richtext-link-remove" style="display:none;">${this._escapeHtml(i18n.fmRichUnlink || 'Quitar enlace')}</button>`;
+                html += `    <button type="button" class="btn btn-sm btn-outline-secondary fm-richtext-link-cancel">${this._escapeHtml(i18n.fmRichLinkCancel || 'Cancelar')}</button>`;
+                html += `  </div>`;
+                html += `  <div class="fm-richtext-editor" id="${this._escapeHtml(inputId)}" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="${this._escapeHtml(labelId)}"${describedBy ? ` aria-describedby="${this._escapeHtml(describedBy)}"` : ''}>${safeHtml}</div>`;
+                html += `</div>`;
+            } else if (type === 'textarea') {
                 html += `<div class="fm-ml-header">`;
                 html += `<label class="form-label small fw-semibold d-flex align-items-center flex-wrap gap-1" for="${this._escapeHtml(inputId)}"><span>${this._escapeHtml(label)}</span>${xmlOnlyBadgeHtml}</label>`;
                 if (isMultilingual) {
@@ -3689,6 +4135,11 @@ class Wizard {
             }
             if (isMultilingual) {
                 this._updateFrontMetaFieldStatus(wrapper);
+            }
+
+            if (type === 'richtext') {
+                this._initRichTextField(wrapper, field, activeLocale);
+                return;
             }
 
             const inputEl = wrapper.querySelector('.fm-ml-input');

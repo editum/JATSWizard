@@ -225,30 +225,101 @@ class JATSFront extends DOMDocument
 	}
 
 	/**
-	 * Añade uno o varios párrafos <p> dentro de un contenedor (<abstract> / <trans-abstract>).
+	 * Añade uno o varios párrafos <p> dentro de un contenedor (<abstract> / <trans-abstract>)
+	 * preservando los formatos inline básicos de OJS en sus equivalentes JATS:
+	 * <bold>, <italic>, <sup>, <sub> y <ext-link ext-link-type="uri" xlink:href="...">.
 	 *
 	 * @param DOMElement $container
-	 * @param string $text
+	 * @param string $htmlOrText
 	 */
-	private function appendAbstractParagraphs(DOMElement $container, $text)
+	private function appendAbstractParagraphs(DOMElement $container, $htmlOrText)
 	{
-		$clean = JatsFrontMeta::cleanMultilineText($text);
-		if ($clean === '') {
+		$sanitizedHtml = JatsFrontMeta::sanitizeAbstractHtml($htmlOrText);
+		if ($sanitizedHtml === '') {
 			$container->appendChild($this->createElement('p', ''));
 			return;
 		}
-		$parts = preg_split('/\n{2,}/', $clean);
+
+		$prevErrors = libxml_use_internal_errors(true);
+		$htmlDom = new DOMDocument('1.0', 'UTF-8');
+		$wrapped = '<!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body><div id="jats-abs-root">' . $sanitizedHtml . '</div></body></html>';
+		$loaded = @$htmlDom->loadHTML($wrapped);
+		libxml_clear_errors();
+		libxml_use_internal_errors($prevErrors);
+
+		$root = $loaded ? $htmlDom->getElementById('jats-abs-root') : null;
+		if (!$root) {
+			$container->appendChild($this->createElement('p', $this->cleanOjsText($htmlOrText)));
+			return;
+		}
+
 		$added = 0;
-		foreach ($parts as $part) {
-			$part = trim($part);
-			if ($part === '') {
+		foreach ($root->childNodes as $pNode) {
+			if ($pNode->nodeType !== XML_ELEMENT_NODE || strtolower($pNode->nodeName) !== 'p') {
 				continue;
 			}
-			$container->appendChild($this->createElement('p', $this->cleanOjsText($part, false)));
-			$added++;
+			$jatsP = $this->createElement('p');
+			$this->appendHtmlInlineNodesAsJats($jatsP, $pNode);
+			if (trim($jatsP->textContent) !== '') {
+				$container->appendChild($jatsP);
+				$added++;
+			}
 		}
+
 		if ($added === 0) {
 			$container->appendChild($this->createElement('p', ''));
+		}
+	}
+
+	/**
+	 * Convierte recursivamente los nodos inline HTML permitidos a nodos JATS.
+	 *
+	 * @param DOMElement $jatsParent
+	 * @param DOMNode $htmlParent
+	 */
+	private function appendHtmlInlineNodesAsJats(DOMElement $jatsParent, DOMNode $htmlParent)
+	{
+		foreach ($htmlParent->childNodes as $child) {
+			if ($child->nodeType === XML_TEXT_NODE) {
+				$jatsParent->appendChild($this->createTextNode((string) $child->nodeValue));
+				continue;
+			}
+			if ($child->nodeType !== XML_ELEMENT_NODE) {
+				continue;
+			}
+			$tag = strtolower($child->nodeName);
+			if ($tag === 'strong' || $tag === 'b') {
+				$el = $this->createElement('bold');
+				$this->appendHtmlInlineNodesAsJats($el, $child);
+				$jatsParent->appendChild($el);
+			} elseif ($tag === 'em' || $tag === 'i') {
+				$el = $this->createElement('italic');
+				$this->appendHtmlInlineNodesAsJats($el, $child);
+				$jatsParent->appendChild($el);
+			} elseif ($tag === 'sup') {
+				$el = $this->createElement('sup');
+				$this->appendHtmlInlineNodesAsJats($el, $child);
+				$jatsParent->appendChild($el);
+			} elseif ($tag === 'sub') {
+				$el = $this->createElement('sub');
+				$this->appendHtmlInlineNodesAsJats($el, $child);
+				$jatsParent->appendChild($el);
+			} elseif ($tag === 'a') {
+				$href = JatsFrontMeta::sanitizeHref($child->hasAttribute('href') ? $child->getAttribute('href') : '');
+				if ($href !== '') {
+					$el = $this->createElement('ext-link');
+					$el->setAttribute('ext-link-type', 'uri');
+					$el->setAttribute('xlink:href', $href);
+					$this->appendHtmlInlineNodesAsJats($el, $child);
+					$jatsParent->appendChild($el);
+				} else {
+					$this->appendHtmlInlineNodesAsJats($jatsParent, $child);
+				}
+			} elseif ($tag === 'br') {
+				$jatsParent->appendChild($this->createTextNode(' '));
+			} else {
+				$this->appendHtmlInlineNodesAsJats($jatsParent, $child);
+			}
 		}
 	}
 

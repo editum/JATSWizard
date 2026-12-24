@@ -562,3 +562,33 @@ msgstr "Custom override for this article's JATS XML only: will not be synced to 
 
 msgid "plugins.generic.jatsWizard.wizard.fmXmlOnlySectionNote"
 msgstr "Changes in this section apply only to this article's JATS XML and are not synced back to OJS."
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichBold"
+msgstr "Bold"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichItalic"
+msgstr "Italic"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichSup"
+msgstr "Superscript"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichSub"
+msgstr "Subscript"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichLink"
+msgstr "Insert / edit link"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichUnlink"
+msgstr "Remove link"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichLinkPlaceholder"
+msgstr "https://example.org"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichLinkApply"
+msgstr "Apply"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichLinkCancel"
+msgstr "Cancel"
+
+msgid "plugins.generic.jatsWizard.wizard.fmRichLinkInvalid"
+msgstr "Please enter a valid URL starting with http://, https://, or mailto:."

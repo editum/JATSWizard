@@ -535,13 +535,13 @@ class WizardEngine
                 $syncedFields[] = 'subtitle';
             }
 
-            // Resumen multilingüe (convertido a <p>...</p> para OJS)
+            // Resumen multilingüe (HTML saneado con formato básico compatible con OJS)
             if (!$schemaProps || isset($schemaProps->abstract)) {
                 $existingAbstract = is_array($publication->getData('abstract')) ? $publication->getData('abstract') : [];
                 $mergedAbstract = $existingAbstract;
                 foreach ($localeKeys as $loc) {
-                    $plain = isset($normalized['abstract'][$loc]) ? $normalized['abstract'][$loc] : '';
-                    $mergedAbstract[$loc] = JatsFrontMeta::plainTextToOjsHtml($plain);
+                    $rawAbstract = isset($normalized['abstract'][$loc]) ? $normalized['abstract'][$loc] : '';
+                    $mergedAbstract[$loc] = JatsFrontMeta::sanitizeAbstractHtml($rawAbstract);
                 }
                 $publicationParams['abstract'] = $mergedAbstract;
                 $syncedFields[] = 'abstract';
@@ -867,6 +867,16 @@ class WizardEngine
             'frontMetaCoverPreview',
             'fmXmlOnlyBadge',
             'fmXmlOnlyTooltip',
+            'fmRichBold',
+            'fmRichItalic',
+            'fmRichSup',
+            'fmRichSub',
+            'fmRichLink',
+            'fmRichUnlink',
+            'fmRichLinkPlaceholder',
+            'fmRichLinkApply',
+            'fmRichLinkCancel',
+            'fmRichLinkInvalid',
         ];
         $wizardI18n = [];
         foreach ($wizardI18nKeys as $i18nKey) {
