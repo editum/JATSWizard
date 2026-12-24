@@ -181,7 +181,7 @@ class WizardEngine
             $opts['automarkStyle'] = $request->getUserVar('automark-citation-style');
             $opts['automarkSetFiguresTitles'] = $request->getUserVar('automark-set-figures-titles') !== null;
             $opts['automarkSetTablesTitles'] = $request->getUserVar('automark-set-tables-titles') !== null;
-            $opts['automarkSetTitlesReferences'] = $request->getUserVar('automark-set-title-references') !== null;
+            $opts['automarkSetTitlesReferences'] = false;
         }
         if ($request->getUserVar('scielo-specific-use') !== null) {
             // Aplicar reglas SciELO
@@ -1200,7 +1200,8 @@ class WizardEngine
         $options['automarkSetMixedCitations'] = !empty($opts['automarkSetMixedCitations']);
         $options['automarkSetFiguresTitles'] = !empty($opts['automarkSetFiguresTitles']);
         $options['automarkSetTablesTitles'] = !empty($opts['automarkSetTablesTitles']);
-        $options['automarkSetTitlesReferences'] = !empty($opts['automarkSetTitlesReferences']);
+        // Deprecated option: always force false (including legacy .mark.zip sessions); Lens injects visual links at render time
+        $options['automarkSetTitlesReferences'] = false;
         $options['frontXmlFile'] = $workdir . '/src/front.xml';
         $appendixSecs = (array) ($marked['appendixSecs'] ?? []);
         $appendixSecIds = array_values(array_unique(array_filter(array_map('trim', array_keys($appendixSecs)), function ($id) {

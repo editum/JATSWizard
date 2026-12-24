@@ -75,10 +75,6 @@
                             <input class="form-check-input" type="checkbox" id="automark-set-tables-titles" name="automark-set-tables-titles" checked>
                             <label class="form-check-label" for="automark-set-tables-titles">{translate key="plugins.generic.jatsWizard.start.detectTables"}</label> <a href="{$assetsUrl}/doc/#table-titles" target="_blank"><i class="fa-solid fa-circle-info gray"></i></a>
                         </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="automark-set-title-references" name="automark-set-title-references" checked>
-                            <label class="form-check-label" for="automark-set-title-references">{translate key="plugins.generic.jatsWizard.start.replaceTitle"}</label> <a href="{$assetsUrl}/doc/#add-reference-title" target="_blank"><i class="fa-solid fa-circle-info gray"></i></a>
-                        </div>
                     </fieldset>
                     <fieldset>
                         <legend>{translate key="plugins.generic.jatsWizard.start.ruleSets"}</legend>

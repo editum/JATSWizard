@@ -71,9 +71,6 @@ msgstr "Image titles detection"
 msgid "plugins.generic.jatsWizard.start.detectTables"
 msgstr "Table titles detection"
 
-msgid "plugins.generic.jatsWizard.start.replaceTitle"
-msgstr "Replace title paragraph with a reference"
-
 msgid "plugins.generic.jatsWizard.start.ruleSets"
 msgstr "Rule sets"
 

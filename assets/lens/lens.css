@@ -1481,3 +1481,40 @@ body.loading .spinner-wrapper {
 
 .lens-article .content-node.figure > .content > .caption {
   order: 2; }
+
+/* Multi-panel tables (<table-wrap-group> and SciELO multi-table <table-wrap>) */
+.lens-article .content-node.html_table .table-panel {
+  margin-bottom: 14px; }
+
+.lens-article .content-node.html_table .table-panel:last-child {
+  margin-bottom: 0; }
+
+.lens-article .content-node.html_table .table-panel-title {
+  font-weight: 600;
+  font-style: italic;
+  font-size: 0.92em;
+  margin: 6px 0 4px 0;
+  color: #333; }
+
+.lens-article .content-node.html_table table + table {
+  margin-top: 14px; }
+
+.lens-article .content-node.html_table tr[content-type="panel-title"] th {
+  text-align: left;
+  font-style: italic;
+  font-weight: 600;
+  background-color: #f4f6f8;
+  border-bottom: 1px solid #d5dce2;
+  padding: 6px 8px; }
+
+.lens-article .content-node.html_table .footers {
+  margin-top: 8px;
+  font-size: 0.85em;
+  color: #444;
+  line-height: 1.45; }
+
+.lens-article .content-node.html_table .footers .footer {
+  margin-top: 4px; }
+
+.lens-article .small-caps {
+  font-variant: small-caps; }
