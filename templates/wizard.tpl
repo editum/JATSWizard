@@ -35,7 +35,11 @@
                 </span>
             </form>
             <div class="name">
-                <a href="{$engineBaseUrl}&op=download_doc">{$markedDataName} v{$markedDataVersion}</a><span id="dirty-indicator" title="Cambios pendientes">*</span>
+                <span class="doc-name-text" title="{$markedDataName|escape} v{$markedDataVersion}">{$markedDataName|escape} v{$markedDataVersion}</span><span id="dirty-indicator" title="Cambios pendientes">*</span>
+                <a class="doc-download-tag" href="{$engineBaseUrl}&op=download_doc" title="{translate key="plugins.generic.jatsWizard.wizard.downloadDocx"}" aria-label="{translate key="plugins.generic.jatsWizard.wizard.downloadDocx"}">
+                    <i class="fa-solid fa-download" aria-hidden="true"></i>
+                    <span>.docx</span>
+                </a>
             </div>
             <div class="dropdown" id="menu-options">
                 <button class="btn bg-transparent border-0 dropdown-toggle no-caret" type="button" id="dropdownMenuButton" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menú">

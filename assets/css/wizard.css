@@ -115,24 +115,49 @@ body a {
 .doc-title .name {
   flex: 1 1 auto;
   min-width: 0;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   font-size: 0.98rem;
   font-weight: 600;
   color: #f8fafc;
   padding: 2px 8px;
+}
+
+.doc-title .doc-name-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.doc-title .name a {
-  color: #f8fafc;
+.doc-title .doc-download-tag {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #e2e8f0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.doc-title .doc-download-tag:hover {
+  background: var(--wiz-primary);
+  border-color: var(--wiz-primary);
+  color: #ffffff;
   text-decoration: none;
 }
 
-.doc-title .name a:hover {
-  text-decoration: underline;
-  color: #e0f2fe;
+.doc-title .doc-download-tag i {
+  font-size: 0.72rem;
 }
 
 #dropdownMenuButton {

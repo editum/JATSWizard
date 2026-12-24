@@ -128,6 +128,9 @@ msgstr "View XML source"
 msgid "plugins.generic.jatsWizard.wizard.downloadWorkdir"
 msgstr "Download workdir (ZIP)"
 
+msgid "plugins.generic.jatsWizard.wizard.downloadDocx"
+msgstr "Download DOCX"
+
 msgid "plugins.generic.jatsWizard.wizard.saveMarked"
 msgstr "Save markup"
 
