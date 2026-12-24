@@ -153,6 +153,15 @@ class WizardHandler extends Handler
                 //header("Content-Type: application/xml; charset=UTF-8");
                 echo $this->engine->generateFromXml(true);
                 return;
+            case 'init_data':
+                header('Content-Type: application/json; charset=UTF-8');
+                $payload = $this->engine->getInitDataPayload();
+                $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+                if ($encoded === false) {
+                    throw new Exception('Error serializing initial wizard data: ' . json_last_error_msg());
+                }
+                echo $encoded;
+                return;
             case 'front_meta':
                 header('Content-Type: application/json; charset=UTF-8');
                 $reloadOjs = !empty($request->getUserVar('reloadOjs'));

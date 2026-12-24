@@ -231,9 +231,11 @@ class Wizard {
             this.error('Error al reconvertir el documento: ' + msg);
         }
     }
-    async refreshDocument() {
+    async refreshDocument(preloadedMarkedData = null) {
 
-        const markedData = await $.ajax({ url: this.engineUrl + "&op=markedData", method: 'GET', dataType: 'json' });
+        const markedData = (preloadedMarkedData && typeof preloadedMarkedData === 'object')
+            ? preloadedMarkedData
+            : await $.ajax({ url: this.engineUrl + "&op=markedData", method: 'GET', dataType: 'json' });
         this.csl = markedData.csl || [];
         this.secs = markedData.secs || [];
         this.appendixSecs = (markedData.appendixSecs && !Array.isArray(markedData.appendixSecs)) ? markedData.appendixSecs : {};
@@ -299,14 +301,43 @@ class Wizard {
         }
     }
     async loadDocuments() {
-        this.xml = await $.ajax({ url: this.engineUrl + "&op=xml", method: 'GET' });
-        await this.refreshDocument();
-        await this.loadFrontMeta();
-        await this.loadAffiliations();
-        this.index = this._extractIndexFromJATS();
-        this.wizard.querySelector('#tableOfContents').innerHTML = '';
-        this.wizard.querySelector('#tableOfContents').appendChild(this._convertIndexToHTML(this.index));
-        if (!this.xml.querySelector('publisher')) {
+        const loadingText = (window.WIZARD_I18N && window.WIZARD_I18N.loadingDocument) || 'Cargando documento...';
+        showLoadingMask(loadingText);
+        let needsReconvert = false;
+        try {
+            const initData = await $.ajax({
+                url: this.engineUrl + "&op=init_data",
+                method: 'GET',
+                dataType: 'json'
+            });
+
+            if (!initData || typeof initData.xml !== 'string' || initData.xml.trim() === '') {
+                throw new Error('Empty XML in init_data response');
+            }
+
+            const parser = new DOMParser();
+            const parsedXml = parser.parseFromString(initData.xml, 'application/xml');
+            if (parsedXml.querySelector('parsererror')) {
+                throw new Error('Invalid XML returned by server');
+            }
+            this.xml = parsedXml;
+
+            if (initData.frontMeta) {
+                this._applyFrontMetaPayload(initData.frontMeta);
+                this.setFrontMetaDirty(false);
+            }
+            if (initData.affiliations) {
+                this._applyAffiliationsPayload(initData.affiliations);
+                this.setAffiliationsDirty(false);
+            }
+
+            await this.refreshDocument(initData.markedData || {});
+            needsReconvert = !this.xml.querySelector('publisher');
+        } finally {
+            hideLoadingMask();
+        }
+
+        if (needsReconvert) {
             await this.reconvertDocument();
         }
     }

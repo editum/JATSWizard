@@ -185,6 +185,9 @@ msgstr "Aceptar"
 msgid "plugins.generic.jatsWizard.wizard.errorLoading"
 msgstr "No se pudo cargar el documento. Por favor, inténtelo de nuevo."
 
+msgid "plugins.generic.jatsWizard.wizard.loadingDocument"
+msgstr "Cargando documento y metadatos..."
+
 msgid "plugins.generic.jatsWizard.wizard.cancelModal"
 msgstr "Cancelar"
 

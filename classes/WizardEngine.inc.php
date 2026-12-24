@@ -419,6 +419,29 @@ class WizardEngine
     }
 
     /**
+     * Devuelve en una única respuesta combinada todos los datos iniciales que necesita
+     * el asistente al arrancar: XML del artículo, marked_data.json, metadatos de portada
+     * y catálogo de autores/filiaciones.
+     *
+     * @return array
+     */
+    public function getInitDataPayload()
+    {
+        $xmlPath = $this->getXmlPath();
+        $xmlContent = ($xmlPath && file_exists($xmlPath)) ? file_get_contents($xmlPath) : '';
+        if ($xmlContent === false) {
+            $xmlContent = '';
+        }
+
+        return [
+            'xml' => $xmlContent,
+            'markedData' => $this->getMarkedData(),
+            'frontMeta' => $this->getFrontMetaPayload(false),
+            'affiliations' => $this->getAffiliationsPayload(),
+        ];
+    }
+
+    /**
      * Devuelve los metadatos del <front> (revista, artículo, títulos, resumen, keywords,
      * número/paginación, historial editorial, licencia y portada) para el paso
      * "Portada y Metadatos" del asistente.
@@ -810,6 +833,7 @@ class WizardEngine
             'copied',
             'saveSuccess',
             'errorLoading',
+            'loadingDocument',
             'syncOjsConfirm',
             'syncOjsSuccess',
             'affSaveSuccess',
