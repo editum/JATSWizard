@@ -168,6 +168,7 @@ class WizardEngine
     {
         $opts = [
             'normalize' => $request->getUserVar('normalize') !== null,
+            'rasterizeGraphics' => $request->getUserVar('rasterize-graphics') !== null,
         ];
         if ($request->getUserVar('do-automark') === null) {
             $opts['automarkStyle'] = null;
@@ -969,6 +970,7 @@ class WizardEngine
         }
 
         $options['normalize'] = !empty($opts['normalize']);
+        $options['rasterizeGraphics'] = !empty($opts['rasterizeGraphics']);
         $options['automarkStyle'] = $opts['automarkStyle'] ?? null;
         $options['automarkSetMixedCitations'] = !empty($opts['automarkSetMixedCitations']);
         $options['automarkSetFiguresTitles'] = !empty($opts['automarkSetFiguresTitles']);

@@ -51,6 +51,9 @@ class PipelineApiClient {
         if (!empty($options['normalize'])) {
             $postFields['doc_to_jats_form[normalize]'] = '1';
         }
+        if (!empty($options['rasterizeGraphics'])) {
+            $postFields['doc_to_jats_form[rasterize-graphics]'] = '1';
+        }
         if (!empty($options['automarkStyle'])) {
             $postFields['doc_to_jats_form[citation-style]'] = $options['automarkStyle'];
         }

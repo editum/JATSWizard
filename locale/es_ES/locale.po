@@ -53,6 +53,9 @@ msgstr "Nueva sesión de marcado"
 msgid "plugins.generic.jatsWizard.start.normalize"
 msgstr "Normalizar documento"
 
+msgid "plugins.generic.jatsWizard.start.rasterizeGraphics"
+msgstr "Convertir gráficos incrustados, esquemas, WordArt y EMF/WMF a imagen (PNG)"
+
 msgid "plugins.generic.jatsWizard.start.automark"
 msgstr "Aplicar automarcado de citas bibliográficas"
 

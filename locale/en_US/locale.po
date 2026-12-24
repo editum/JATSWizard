@@ -53,6 +53,9 @@ msgstr "New markup session"
 msgid "plugins.generic.jatsWizard.start.normalize"
 msgstr "Normalize document"
 
+msgid "plugins.generic.jatsWizard.start.rasterizeGraphics"
+msgstr "Convert embedded charts, diagrams, WordArt, and EMF/WMF to image (PNG)"
+
 msgid "plugins.generic.jatsWizard.start.automark"
 msgstr "Apply bibliographic citations automarkup"
 

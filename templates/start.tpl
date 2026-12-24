@@ -50,6 +50,10 @@
                         <label class="form-check-label" for="normalize">{translate key="plugins.generic.jatsWizard.start.normalize"}</label>
                     </div>
                     <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="rasterize-graphics" name="rasterize-graphics" checked>
+                        <label class="form-check-label" for="rasterize-graphics">{translate key="plugins.generic.jatsWizard.start.rasterizeGraphics"}</label>
+                    </div>
+                    <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="do-automark" name="do-automark" checked>
                         <label class="form-check-label" for="do-automark"> {translate key="plugins.generic.jatsWizard.start.automark"}</label> <a href="{$assetsUrl}/doc/#automark" target="_blank"><i class="fa-solid fa-circle-info gray"></i></a>
                     </div>
