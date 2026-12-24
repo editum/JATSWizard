@@ -39,6 +39,7 @@
                 <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton">
                     <li><button class="menu-option dropdown-item" id="show-preview"><i class="fa-solid fa-magnifying-glass"></i>{translate key="plugins.generic.jatsWizard.wizard.preview"}</button></li>
                     <li><button class="menu-option dropdown-item" id="show-xml"><i class="fa-solid fa-code"></i>{translate key="plugins.generic.jatsWizard.wizard.viewXml"}</button></li>
+                    <li><button class="menu-option dropdown-item" id="edit-xml"><i class="fa-solid fa-pen-to-square"></i>{translate key="plugins.generic.jatsWizard.wizard.editXml"}</button></li>
                     <li><button class="menu-option dropdown-item" id="download-workdir"><i class="fa-solid fa-download"></i>{translate key="plugins.generic.jatsWizard.wizard.downloadWorkdir"}</button></li>
                     <!-- Separador con línea + texto -->
                     <li class="dropdown-divider"></li>
@@ -47,6 +48,15 @@
                     <li><a href="?op=clean" class="menu-option dropdown-item" id="cancel-wizard"><i class="fa-solid fa-cancel"></i>{translate key="plugins.generic.jatsWizard.wizard.cancel"}</a></li>
                 </ul>
             </div>
+        </div>
+        <div id="xml-patches-invalid-banner" class="alert alert-warning py-2 px-3 mt-2 mb-0 d-none align-items-center justify-content-between flex-wrap gap-2" role="alert">
+            <div class="small">
+                <i class="fa-solid fa-triangle-exclamation me-1" aria-hidden="true"></i>
+                <span id="xml-patches-invalid-text"></span>
+            </div>
+            <button type="button" class="btn btn-sm btn-warning" id="open-xml-editor-history-btn">
+                <i class="fa-solid fa-clock-rotate-left me-1" aria-hidden="true"></i>{translate key="plugins.generic.jatsWizard.wizard.invalidXmlPatchesOpenEditor"}
+            </button>
         </div>
         <div class="header-steps" role="navigation" aria-label="{translate key="plugins.generic.jatsWizard.wizard.title"}">
             <div class="header-step" data-index="0">
@@ -443,6 +453,11 @@
             </div>
         </div>
     </div>
+
+    <!-- Modal a pantalla completa para el Editor Visual XML -->
+    <dialog id="xml-editor-dialog" class="xml-editor-fullscreen-dialog" closedby="none" aria-label="{translate key="plugins.generic.jatsWizard.xmlEditor.title"}">
+        <iframe id="xml-editor-iframe" class="xml-editor-iframe" src="about:blank" title="{translate key="plugins.generic.jatsWizard.xmlEditor.title"}"></iframe>
+    </dialog>
 
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>

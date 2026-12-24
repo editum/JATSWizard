@@ -598,3 +598,222 @@ msgstr "Cancelar"
 
 msgid "plugins.generic.jatsWizard.wizard.fmRichLinkInvalid"
 msgstr "Introduzca una URL válida que empiece por http://, https:// o mailto:."
+
+msgid "plugins.generic.jatsWizard.wizard.editXml"
+msgstr "Editar XML"
+
+msgid "plugins.generic.jatsWizard.wizard.uploadDocXmlPatchesWarning"
+msgstr "Esta sesión contiene personalizaciones manuales de XML. Al subir un nuevo documento DOCX, no se puede garantizar que todas las personalizaciones se mantengan y algunas podrían descartarse si el origen ha cambiado. Tras la reconversión deberá revisarlas en el Editor XML. ¿Desea continuar?"
+
+msgid "plugins.generic.jatsWizard.wizard.invalidXmlPatchesBanner"
+msgstr "Atención: {count} personalización(es) manual(es) de XML quedaron invalidadas tras la última reconversión porque el contenido de origen ha cambiado."
+
+msgid "plugins.generic.jatsWizard.wizard.invalidXmlPatchesOpenEditor"
+msgstr "Revisar en Histórico XML"
+
+msgid "plugins.generic.jatsWizard.wizard.xmlEditorUnsavedConfirm"
+msgstr "Hay cambios sin guardar en el Editor XML. ¿Desea cerrar sin guardar?"
+
+msgid "plugins.generic.jatsWizard.wizard.xmlEditorClose"
+msgstr "Cerrar"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.title"
+msgstr "Editor visual XML-JATS"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.save"
+msgstr "Guardar"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.saving"
+msgstr "Guardando..."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.reset"
+msgstr "Resetear"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.resetConfirm"
+msgstr "Se eliminarán todas las personalizaciones manuales de XML y se reconvertirá el documento limpio desde el DOCX. ¿Desea continuar?"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.close"
+msgstr "Cerrar"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.unsavedChangesConfirm"
+msgstr "Hay cambios sin guardar en el Editor XML. ¿Desea salir sin guardar?"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.tabFront"
+msgstr "Front"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.tabBody"
+msgstr "Body"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.tabBack"
+msgstr "Back"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.tabHistory"
+msgstr "Histórico de cambios"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.emptyPlaceholder"
+msgstr "(vacío)"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.menuAttributes"
+msgstr "Atributos"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.menuNoAttributes"
+msgstr "Sin atributos definidos."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.menuAddAttribute"
+msgstr "Añadir atributo"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.menuAttrName"
+msgstr "Atributo"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.menuAttrValue"
+msgstr "Valor"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.menuAttrAddBtn"
+msgstr "Añadir"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.menuAttrApplyBtn"
+msgstr "Aplicar"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.menuAttrDeleteTitle"
+msgstr "Eliminar atributo"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.menuDeleteElement"
+msgstr "Eliminar elemento"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.menuDeleteConfirm"
+msgstr "¿Seguro que desea eliminar este elemento y todo su contenido?"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.insertTitle"
+msgstr "Insertar nuevo elemento XML"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.insertSelectTag"
+msgstr "Etiqueta permitida en esta posición"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.insertNoAllowedTags"
+msgstr "No hay etiquetas válidas definidas para esta posición."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.insertInitialAttrs"
+msgstr "Atributos iniciales (opcional)"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.insertCreateBtn"
+msgstr "Crear elemento"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.insertCancelBtn"
+msgstr "Cancelar"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.insertHereTitle"
+msgstr "Insertar nuevo elemento aquí"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.wysiwygBold"
+msgstr "Negrita (<bold>)"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.wysiwygItalic"
+msgstr "Cursiva (<italic>)"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.wysiwygUnderline"
+msgstr "Subrayado (<underline>)"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.wysiwygSup"
+msgstr "Superíndice (<sup>)"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.wysiwygSub"
+msgstr "Subíndice (<sub>)"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.wysiwygMonospace"
+msgstr "Monoespaciado (<monospace>)"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.wysiwygDone"
+msgstr "Terminar edición (Esc)"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyEmpty"
+msgstr "No hay modificaciones XML registradas en esta sesión."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyStatusApplied"
+msgstr "Aplicado"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyStatusInvalid"
+msgstr "Inválido"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyStatusPending"
+msgstr "Pendiente de guardar"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyDeletePatch"
+msgstr "Eliminar"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyLocate"
+msgstr "Localizar"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyOpEditContent"
+msgstr "Editar contenido"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyOpEditAttrs"
+msgstr "Editar atributos"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyOpInsert"
+msgstr "Nuevo elemento"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyOpDelete"
+msgstr "Eliminar elemento"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyReasonXpathNotFound"
+msgstr "El nodo no existe en el documento origen (XPath no encontrado)."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyReasonMultipleNodes"
+msgstr "El XPath coincide con múltiples nodos."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyReasonTagMismatch"
+msgstr "La etiqueta del nodo ya no coincide en el documento origen."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyReasonContentChanged"
+msgstr "El contenido original cambió en el documento origen."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyReasonAttrsChanged"
+msgstr "Los atributos originales cambiaron en el documento origen."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyReasonPositionOutOfRange"
+msgstr "La posición de inserción quedó fuera de rango."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyReasonInvalidXml"
+msgstr "El fragmento XML resultante no es válido."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.historyReasonInvalidTag"
+msgstr "Nombre de etiqueta no válido."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.saveSuccess"
+msgstr "Modificaciones XML guardadas y reconvertidas correctamente por el pipeline."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.saveWithInvalidWarning"
+msgstr "Guardado completado, pero hay modificaciones invalidadas por el pipeline. Revise la pestaña Histórico de cambios."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.saveError"
+msgstr "Error al guardar las modificaciones XML"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.resetSuccess"
+msgstr "Personalizaciones XML eliminadas y documento reconvertido correctamente."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.resetError"
+msgstr "Error al resetear las personalizaciones XML"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.loading"
+msgstr "Cargando editor XML..."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.reconverting"
+msgstr "Reconvirtiendo documento en el pipeline..."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.mathAtomicLabel"
+msgstr "Fórmula MathML"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.tableVisualHint"
+msgstr "Tabla visual"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.pendingChangesBadge"
+msgstr "Cambios sin guardar"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.standardJats11"
+msgstr "JATS 1.1"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.standardScielo"
+msgstr "JATS 1.1 · SciELO SPS 1.9"
+
+msgid "plugins.generic.jatsWizard.xmlEditor.noSectionContent"
+msgstr "Esta sección no existe en el documento XML."

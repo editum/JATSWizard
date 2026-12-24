@@ -2,6 +2,7 @@
 import('plugins.generic.jatsWizard.classes.JATSFront');
 import('plugins.generic.jatsWizard.classes.JatsAffiliations');
 import('plugins.generic.jatsWizard.classes.JatsFrontMeta');
+import('plugins.generic.jatsWizard.classes.JatsXmlPatchApplier');
 import('plugins.generic.jatsWizard.classes.PipelineApiClient');
 /**
  * WizardEngine
@@ -413,6 +414,14 @@ class WizardEngine
                     $this->getArticleLocale(),
                     $this->getMarkedData('jatsFrontMeta')
                 );
+                $xmlPatches = $this->getMarkedData('xmlPatches');
+                if (is_array($xmlPatches) && !empty($xmlPatches)) {
+                    $frontPatches = JatsXmlPatchApplier::filterFrontPatches($xmlPatches);
+                    if (!empty($frontPatches)) {
+                        $applier = new JatsXmlPatchApplier();
+                        $applier->apply($jats, $frontPatches);
+                    }
+                }
                 $jats->save($articleXmlPath);
                 $this->clearPublications();
             }
@@ -902,6 +911,12 @@ class WizardEngine
             'fmRichLinkApply',
             'fmRichLinkCancel',
             'fmRichLinkInvalid',
+            'editXml',
+            'uploadDocXmlPatchesWarning',
+            'invalidXmlPatchesBanner',
+            'invalidXmlPatchesOpenEditor',
+            'xmlEditorUnsavedConfirm',
+            'xmlEditorClose',
         ];
         $wizardI18n = [];
         foreach ($wizardI18nKeys as $i18nKey) {
@@ -940,6 +955,211 @@ class WizardEngine
             'assetsUrl' => JATSWIZARD_ASSETS_URL,
         ]);
         $templateMgr->display($this->plugin->getTemplateResource('visor.tpl'));
+    }
+
+    /**
+     * Renderiza la vista del editor visual WYSIWYG de XML-JATS.
+     */
+    public function xmlEditor()
+    {
+        $i18nKeys = [
+            'title',
+            'save',
+            'saving',
+            'reset',
+            'resetConfirm',
+            'close',
+            'unsavedChangesConfirm',
+            'tabFront',
+            'tabBody',
+            'tabBack',
+            'tabHistory',
+            'emptyPlaceholder',
+            'menuAttributes',
+            'menuNoAttributes',
+            'menuAddAttribute',
+            'menuAttrName',
+            'menuAttrValue',
+            'menuAttrAddBtn',
+            'menuAttrApplyBtn',
+            'menuAttrDeleteTitle',
+            'menuDeleteElement',
+            'menuDeleteConfirm',
+            'insertTitle',
+            'insertSelectTag',
+            'insertNoAllowedTags',
+            'insertInitialAttrs',
+            'insertCreateBtn',
+            'insertCancelBtn',
+            'insertHereTitle',
+            'wysiwygBold',
+            'wysiwygItalic',
+            'wysiwygUnderline',
+            'wysiwygSup',
+            'wysiwygSub',
+            'wysiwygMonospace',
+            'wysiwygDone',
+            'historyEmpty',
+            'historyStatusApplied',
+            'historyStatusInvalid',
+            'historyStatusPending',
+            'historyDeletePatch',
+            'historyLocate',
+            'historyOpEditContent',
+            'historyOpEditAttrs',
+            'historyOpInsert',
+            'historyOpDelete',
+            'historyReasonXpathNotFound',
+            'historyReasonMultipleNodes',
+            'historyReasonTagMismatch',
+            'historyReasonContentChanged',
+            'historyReasonAttrsChanged',
+            'historyReasonPositionOutOfRange',
+            'historyReasonInvalidXml',
+            'historyReasonInvalidTag',
+            'saveSuccess',
+            'saveWithInvalidWarning',
+            'saveError',
+            'resetSuccess',
+            'resetError',
+            'loading',
+            'reconverting',
+            'mathAtomicLabel',
+            'tableVisualHint',
+            'pendingChangesBadge',
+            'standardJats11',
+            'standardScielo',
+            'noSectionContent',
+        ];
+        $i18n = [];
+        foreach ($i18nKeys as $key) {
+            $i18n[$key] = __('plugins.generic.jatsWizard.xmlEditor.' . $key);
+        }
+        $i18nJson = json_encode(
+            $i18n,
+            JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
+        );
+
+        $templateMgr = TemplateManager::getManager($this->request);
+        $templateMgr->assign([
+            'engineBaseUrl' => $_SESSION['jatsWizardStates'][$this->wizardToken]['engineBaseUrl'],
+            'assetsUrl' => JATSWIZARD_ASSETS_URL,
+            'scieloEnabled' => $this->isScieloEnabled(),
+            'xmlEditorI18nJson' => $i18nJson !== false ? $i18nJson : '{}',
+        ]);
+        $templateMgr->display($this->plugin->getTemplateResource('xml_editor.tpl'));
+    }
+
+    /**
+     * Devuelve el payload inicial para el editor visual XML-JATS.
+     *
+     * @return array
+     */
+    public function getXmlEditorPayload()
+    {
+        $xmlPath = $this->getXmlPath();
+        $xmlContent = ($xmlPath && file_exists($xmlPath)) ? file_get_contents($xmlPath) : '';
+        if ($xmlContent === false) {
+            $xmlContent = '';
+        }
+        $marked = $this->getMarkedData();
+        $patches = (isset($marked['xmlPatches']) && is_array($marked['xmlPatches']))
+            ? array_values($marked['xmlPatches'])
+            : [];
+
+        return [
+            'xml' => $xmlContent,
+            'xmlPatches' => $patches,
+            'xmlPatchesSummary' => isset($marked['xmlPatchesSummary']) ? $marked['xmlPatchesSummary'] : null,
+            'scieloEnabled' => $this->isScieloEnabled(),
+            'imageBaseUrl' => $_SESSION['jatsWizardStates'][$this->wizardToken]['engineBaseUrl'] . '&op=img&img=',
+            'articleLocale' => $this->getArticleLocale(),
+        ];
+    }
+
+    /**
+     * Guarda el catálogo de parches XML en marked_data.json y dispara una reconversión
+     * completa contra el pipeline para validar y aplicar los parches (Opción B).
+     *
+     * @param array $patches
+     * @return array
+     */
+    public function saveXmlPatches(array $patches)
+    {
+        $normalized = [];
+        foreach ($patches as $patch) {
+            if (is_array($patch) && !empty($patch['op'])) {
+                $normalized[] = $patch;
+            }
+        }
+
+        $this->updateMarkedData(['xmlPatches' => $normalized]);
+        $workdir = $this->getWorkdir();
+        if (empty($normalized) && file_exists($workdir . '/src/xml_patches.json')) {
+            @unlink($workdir . '/src/xml_patches.json');
+        }
+
+        if (file_exists($this->getDocxPath())) {
+            $this->convert();
+        } else {
+            // Fallback si no existiera DOCX original en la sesión
+            $xmlPath = $this->getXmlPath();
+            if ($xmlPath && file_exists($xmlPath)) {
+                $dom = new DOMDocument('1.0', 'UTF-8');
+                $dom->preserveWhiteSpace = false;
+                $dom->formatOutput = true;
+                if ($dom->load($xmlPath)) {
+                    $applier = new JatsXmlPatchApplier();
+                    $report = $applier->apply($dom, $normalized);
+                    $dom->save($xmlPath);
+                    $this->updateMarkedData([
+                        'xmlPatches' => $report['patches'],
+                        'xmlPatchesSummary' => [
+                            'total' => $report['total'],
+                            'applied' => $report['applied'],
+                            'invalid' => $report['invalid'],
+                            'updatedAt' => gmdate('c'),
+                        ],
+                    ]);
+                    $this->clearPublications();
+                }
+            }
+        }
+
+        return [
+            'status' => 'ok',
+            'payload' => $this->getXmlEditorPayload(),
+        ];
+    }
+
+    /**
+     * Elimina todas las personalizaciones XML y reconvierte limpio desde el DOCX.
+     *
+     * @return array
+     */
+    public function resetXmlPatches()
+    {
+        $workdir = $this->getWorkdir();
+        if (file_exists($workdir . '/src/xml_patches.json')) {
+            @unlink($workdir . '/src/xml_patches.json');
+        }
+        $this->updateMarkedData([
+            'xmlPatches' => [],
+            'xmlPatchesSummary' => [
+                'total' => 0,
+                'applied' => 0,
+                'invalid' => 0,
+                'updatedAt' => gmdate('c'),
+            ],
+        ]);
+        if (file_exists($this->getDocxPath())) {
+            $this->convert();
+        }
+
+        return [
+            'status' => 'ok',
+            'payload' => $this->getXmlEditorPayload(),
+        ];
     }
     /**
      * Ejecuta docxtojats
@@ -998,11 +1218,50 @@ class WizardEngine
             $options['ungroupTables'] = $ungroupedTableGroups;
         }
 
+        $xmlPatches = (isset($marked['xmlPatches']) && is_array($marked['xmlPatches'])) ? array_values($marked['xmlPatches']) : [];
+        $xmlPatchesPath = $workdir . '/src/xml_patches.json';
+        if (!empty($xmlPatches)) {
+            file_put_contents($xmlPatchesPath, json_encode($xmlPatches, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+            $options['xmlPatchesFile'] = $xmlPatchesPath;
+        } elseif (file_exists($xmlPatchesPath)) {
+            @unlink($xmlPatchesPath);
+        }
+        $reportPath = $workdir . '/xml_patches_report.json';
+        if (file_exists($reportPath)) {
+            @unlink($reportPath);
+        }
+
         try {
             $this->apiClient->convertDocToJats($this->getDocxPath(), $workdir, $options);
         } catch (Exception $e) {
             JatsWizardPlugin::log('ERROR', 'Error from PipelineApiClient in convert()', ['error' => $e->getMessage()]);
             throw new Exception("Error en la conversión: " . $e->getMessage());
+        }
+
+        if (file_exists($reportPath)) {
+            $reportRaw = @file_get_contents($reportPath);
+            $reportData = is_string($reportRaw) ? json_decode($reportRaw, true) : null;
+            if (is_array($reportData) && isset($reportData['patches']) && is_array($reportData['patches'])) {
+                $this->updateMarkedData([
+                    'xmlPatches' => $reportData['patches'],
+                    'xmlPatchesSummary' => [
+                        'total' => (int) ($reportData['total'] ?? count($reportData['patches'])),
+                        'applied' => (int) ($reportData['applied'] ?? 0),
+                        'invalid' => (int) ($reportData['invalid'] ?? 0),
+                        'updatedAt' => gmdate('c'),
+                    ],
+                ]);
+            }
+            @unlink($reportPath);
+        } elseif (empty($xmlPatches)) {
+            $this->updateMarkedData([
+                'xmlPatchesSummary' => [
+                    'total' => 0,
+                    'applied' => 0,
+                    'invalid' => 0,
+                    'updatedAt' => gmdate('c'),
+                ],
+            ]);
         }
         try {
 

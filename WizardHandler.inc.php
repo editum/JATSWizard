@@ -493,6 +493,29 @@ class WizardHandler extends Handler
 
             case 'preview':
                 return $this->engine->preview();
+            case 'edit_xml':
+                return $this->engine->xmlEditor();
+            case 'xml_editor_data':
+                header('Content-Type: application/json; charset=UTF-8');
+                echo json_encode($this->engine->getXmlEditorPayload(), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+                return;
+            case 'save_xml_patches':
+                header('Content-Type: application/json; charset=UTF-8');
+                $rawPatches = $request->getUserVar('xmlPatches');
+                $decoded = is_string($rawPatches) ? json_decode($rawPatches, true) : $rawPatches;
+                if (!is_array($decoded)) {
+                    http_response_code(400);
+                    echo json_encode(['status' => 'error', 'message' => 'Invalid xmlPatches payload']);
+                    return;
+                }
+                $result = $this->engine->saveXmlPatches($decoded);
+                echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+                return;
+            case 'reset_xml_patches':
+                header('Content-Type: application/json; charset=UTF-8');
+                $result = $this->engine->resetXmlPatches();
+                echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+                return;
             case 'download_doc':
                 $docx = $this->engine->getDocxPath();
                 header('Content-Description: File Transfer');
@@ -600,6 +623,14 @@ class WizardHandler extends Handler
         $jats = new JATSFront($specificUse, $articleXmlPath);
         if ($jats->article) {
             $jats->setDocumentMeta($request, $submission, $fallbackAffiliations, $articleLocale, $fallbackFrontMeta);
+            if (isset($markedData) && is_array($markedData) && !empty($markedData['xmlPatches']) && is_array($markedData['xmlPatches'])) {
+                import('plugins.generic.jatsWizard.classes.JatsXmlPatchApplier');
+                $frontPatches = JatsXmlPatchApplier::filterFrontPatches($markedData['xmlPatches']);
+                if (!empty($frontPatches)) {
+                    $applier = new JatsXmlPatchApplier();
+                    $applier->apply($jats, $frontPatches);
+                }
+            }
             $jats->save($articleXmlPath);
         }
 

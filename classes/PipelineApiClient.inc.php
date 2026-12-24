@@ -69,6 +69,9 @@ class PipelineApiClient {
         if (!empty($options['automarkSetTitlesReferences'])) {
             $postFields['doc_to_jats_form[replace-titles-with-references]'] = '1';
         }
+        if (!empty($options['xmlPatchesFile']) && file_exists($options['xmlPatchesFile'])) {
+            $postFields['doc_to_jats_form[xml-patches-file]'] = new CURLFile($options['xmlPatchesFile'], 'application/json', basename($options['xmlPatchesFile']));
+        }
 
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_POST, true);

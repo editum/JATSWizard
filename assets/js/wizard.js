@@ -57,6 +57,8 @@ class Wizard {
         this.scieloEnabled = false;
         this._affExpandedScielo = {};
         this._affNextTempId = 1;
+        this.xmlPatches = [];
+        this._xmlEditorDirty = false;
         this.setDirty(false);
         this.init();
     }
@@ -245,6 +247,8 @@ class Wizard {
         this.editedFiguresTablesNotes = markedData.editedFiguresTablesNotes || {};
         this.editedFiguresTablesAttribs = markedData.editedFiguresTablesAttribs || {};
         this.ungroupedTableGroups = Array.isArray(markedData.ungroupedTableGroups) ? markedData.ungroupedTableGroups : [];
+        this.xmlPatches = Array.isArray(markedData.xmlPatches) ? markedData.xmlPatches : [];
+        this._updateInvalidXmlPatchesBanner();
 
         let extractedFigures = this._extractFiguresAndTablesFromJATS();
         if (this.hiddenFiguresTables) {
@@ -766,7 +770,15 @@ class Wizard {
                 }
             }
         });
-        $('#update-doc-form input').change(async () => {
+        $('#update-doc-form input').change(async (event) => {
+            if (Array.isArray(this.xmlPatches) && this.xmlPatches.length > 0) {
+                const warnMsg = (window.WIZARD_I18N && window.WIZARD_I18N.uploadDocXmlPatchesWarning) ||
+                    'Este documento contiene personalizaciones manuales de XML. Al subir un nuevo DOCX, es posible que algunas personalizaciones se pierdan o queden invalidadas y deberá revisarlas en el Editor XML. ¿Desea continuar?';
+                if (!confirm(warnMsg)) {
+                    event.target.value = '';
+                    return;
+                }
+            }
             if (this.frontMetaDirty) {
                 await this.saveFrontMeta(false);
             }
@@ -870,6 +882,10 @@ class Wizard {
                 this.showOption('preview', '_preview');
             } else if (target.is('#show-xml')) {
                 this.showOption('xml', '_xml');
+            } else if (target.is('#edit-xml')) {
+                const ok = await this.flushPendingChanges();
+                if (!ok) return;
+                this.openXmlEditorModal();
             } else if (target.is('#download-workdir') || target.is('#save-zip')) {
                 this.showOption('workdir');
             } else if (target.is('#ojs-zip')) {
@@ -930,6 +946,7 @@ class Wizard {
         });
         //this.updateNavigationButtons();
         this.showStep(this.currentStep);
+        this._initXmlEditorModalBridge();
         window.addEventListener('beforeunload', (e) => {
             if (this.isDirty()) {
                 // Establecer returnValue muestra un diálogo de confirmación en navegadores compatibles
@@ -4254,6 +4271,108 @@ class Wizard {
             this._showFrontMetaFeedback('danger', (window.WIZARD_I18N.frontMetaSaveError || 'Error al guardar los metadatos') + ': ' + msg);
             this.error((window.WIZARD_I18N.frontMetaSaveError || 'Error al guardar los metadatos') + ': ' + msg);
             return false;
+        }
+    }
+
+    _updateInvalidXmlPatchesBanner() {
+        const banner = document.getElementById('xml-patches-invalid-banner');
+        const textEl = document.getElementById('xml-patches-invalid-text');
+        if (!banner || !textEl) return;
+
+        const invalidPatches = (Array.isArray(this.xmlPatches) ? this.xmlPatches : []).filter(
+            (p) => p && p.status === 'invalid'
+        );
+        if (invalidPatches.length > 0) {
+            const tpl = (window.WIZARD_I18N && window.WIZARD_I18N.invalidXmlPatchesBanner) ||
+                'Se han descartado {count} personalización(es) XML tras la última reconversión porque el origen ha cambiado. Revísalas en el Histórico del Editor XML.';
+            textEl.textContent = tpl.replace('{count}', String(invalidPatches.length));
+            banner.classList.remove('d-none');
+            banner.classList.add('d-flex');
+        } else {
+            banner.classList.add('d-none');
+            banner.classList.remove('d-flex');
+        }
+    }
+
+    _initXmlEditorModalBridge() {
+        const dialog = document.getElementById('xml-editor-dialog');
+        const iframe = document.getElementById('xml-editor-iframe');
+        const openHistBtn = document.getElementById('open-xml-editor-history-btn');
+
+        if (openHistBtn) {
+            openHistBtn.addEventListener('click', async () => {
+                const ok = await this.flushPendingChanges();
+                if (!ok) return;
+                this.openXmlEditorModal('history');
+            });
+        }
+
+        if (dialog) {
+            // Protect against Esc closing the modal when unsaved edits exist inside the iframe
+            dialog.addEventListener('cancel', (e) => {
+                e.preventDefault();
+                if (iframe && iframe.contentWindow) {
+                    iframe.contentWindow.postMessage({ type: 'jatsXmlEditorRequestClose' }, window.location.origin);
+                } else {
+                    this.closeXmlEditorModal();
+                }
+            });
+        }
+
+        window.addEventListener('message', async (e) => {
+            if (e.origin !== window.location.origin || !e.data || typeof e.data !== 'object') {
+                return;
+            }
+            if (e.data.type === 'jatsXmlEditorDirtyState') {
+                this._xmlEditorDirty = !!e.data.dirty;
+            } else if (e.data.type === 'jatsXmlEditorSaved' || e.data.type === 'jatsXmlEditorReset') {
+                this._xmlEditorDirty = false;
+                try {
+                    await this.loadDocuments();
+                } catch (err) {
+                    console.error('Error reloading wizard after XML edit:', err);
+                }
+            } else if (e.data.type === 'jatsXmlEditorClose') {
+                this._xmlEditorDirty = false;
+                this.closeXmlEditorModal();
+            }
+        });
+    }
+
+    openXmlEditorModal(initialTab = null) {
+        const dialog = document.getElementById('xml-editor-dialog');
+        const iframe = document.getElementById('xml-editor-iframe');
+        if (!dialog || !iframe) {
+            this.showOption('edit_xml', '_edit_xml');
+            return;
+        }
+        let url = this.engineUrl + '&op=edit_xml';
+        if (initialTab) {
+            url += '&tab=' + encodeURIComponent(initialTab);
+        }
+        this._xmlEditorDirty = false;
+        iframe.src = url;
+        if (typeof dialog.showModal === 'function') {
+            if (!dialog.open) {
+                dialog.showModal();
+            }
+        } else {
+            dialog.setAttribute('open', 'open');
+        }
+    }
+
+    closeXmlEditorModal() {
+        const dialog = document.getElementById('xml-editor-dialog');
+        const iframe = document.getElementById('xml-editor-iframe');
+        if (dialog && dialog.open) {
+            if (typeof dialog.close === 'function') {
+                dialog.close();
+            } else {
+                dialog.removeAttribute('open');
+            }
+        }
+        if (iframe) {
+            iframe.src = 'about:blank';
         }
     }
 
