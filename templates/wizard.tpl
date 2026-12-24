@@ -29,14 +29,19 @@
         {/if}
         <div class="doc-title">
             <form id="update-doc-form" method="post" action="{$engineBaseUrl}&op=upload_doc" enctype="multipart/form-data">
-                <span style="position:relative;top: 4px;min-width: 30px;display: inline-block;text-align: center;cursor:pointer"><input name="file" type="file" style="width:40px;position:absolute;height:25px;opacity:0" /><i class="fa-solid fa-arrow-up-from-bracket"></i></span>
+                <span class="doc-upload-trigger" title="Subir nueva versión DOCX">
+                    <input name="file" type="file" aria-label="Subir nueva versión DOCX" />
+                    <i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i>
+                </span>
             </form>
-            <div class="name"><a href="{$engineBaseUrl}&op=download_doc" style="color:white">{$markedDataName} v{$markedDataVersion}</a><span id="dirty-indicator" style="color:red">*</span></div>
+            <div class="name">
+                <a href="{$engineBaseUrl}&op=download_doc">{$markedDataName} v{$markedDataVersion}</a><span id="dirty-indicator" title="Cambios pendientes">*</span>
+            </div>
             <div class="dropdown" id="menu-options">
-                <button class="btn bg-transparent border-0 dropdown-toggle no-caret" type="button" id="dropdownMenuButton" data-bs-toggle="dropdown" aria-expanded="false">
-                    &#9776;
+                <button class="btn bg-transparent border-0 dropdown-toggle no-caret" type="button" id="dropdownMenuButton" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menú">
+                    <i class="fa-solid fa-bars" aria-hidden="true"></i>
                 </button>
-                <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton">
+                <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdownMenuButton">
                     <li><button class="menu-option dropdown-item" id="show-preview"><i class="fa-solid fa-magnifying-glass"></i>{translate key="plugins.generic.jatsWizard.wizard.preview"}</button></li>
                     <li><button class="menu-option dropdown-item" id="show-xml"><i class="fa-solid fa-code"></i>{translate key="plugins.generic.jatsWizard.wizard.viewXml"}</button></li>
                     <li><button class="menu-option dropdown-item" id="edit-xml"><i class="fa-solid fa-pen-to-square"></i>{translate key="plugins.generic.jatsWizard.wizard.editXml"}</button></li>
@@ -86,14 +91,19 @@
         </div>
 
         <div class="navigation-buttons mb-2">
-            <button type="button" class="btn btn-sm btn-secondary prev-step" disabled>{translate key="plugins.generic.jatsWizard.wizard.back"}</button>
-            <button type="button" class="btn btn-sm btn-primary next-step">{translate key="plugins.generic.jatsWizard.wizard.next"}</button>
-            <button type="button" class="btn btn-sm btn-primary finish" id="finish-button" style="display: none;"><i class="fa-solid fa-magnifying-glass"></i> {translate key="plugins.generic.jatsWizard.wizard.preview"}</button>
-            <label id="highlight-years-container" style="float: right; margin-left: 15px; margin-top: 5px; display: none;">
-                <input type="checkbox" id="highlight-years"> Resaltar años
-            </label>
-            <button type="button" class="btn btn-sm btn-primary disabled finish" id="save-button" style="float:right;display: block;opacity:0"><i class="fa-solid fa-save"></i> {translate key="plugins.generic.jatsWizard.wizard.save"}</button>
-            <button type="button" class="float-right btn btn-sm btn-primary finish" id="save-ojs" style="float:right;display: none;"><i class="fa-solid fa-cloud-arrow-up"></i> {translate key="plugins.generic.jatsWizard.wizard.exportOjs"}</button>
+            <div class="nav-buttons-left">
+                <button type="button" class="btn btn-sm btn-secondary prev-step" disabled><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>{translate key="plugins.generic.jatsWizard.wizard.back"}</button>
+                <button type="button" class="btn btn-sm btn-primary next-step">{translate key="plugins.generic.jatsWizard.wizard.next"}<i class="fa-solid fa-arrow-right ms-1" aria-hidden="true"></i></button>
+                <button type="button" class="btn btn-sm btn-primary finish" id="finish-button" style="display: none;"><i class="fa-solid fa-magnifying-glass me-1" aria-hidden="true"></i>{translate key="plugins.generic.jatsWizard.wizard.preview"}</button>
+            </div>
+            <div class="nav-buttons-right">
+                <label id="highlight-years-container" style="display: none;">
+                    <input type="checkbox" class="form-check-input mt-0" id="highlight-years">
+                    <span>Resaltar años</span>
+                </label>
+                <button type="button" class="btn btn-sm btn-primary disabled finish" id="save-button" style="display: block; opacity: 0;"><i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i>{translate key="plugins.generic.jatsWizard.wizard.save"}</button>
+                <button type="button" class="btn btn-sm btn-primary finish" id="save-ojs" style="display: none;"><i class="fa-solid fa-cloud-arrow-up me-1" aria-hidden="true"></i>{translate key="plugins.generic.jatsWizard.wizard.exportOjs"}</button>
+            </div>
         </div>
         <div id="wizard-inner">
             <!-- Paso 1: Portada y metadatos -->
@@ -412,10 +422,12 @@
 
             <!-- Paso 5: Revisión de referencias -->
             <div class="step" id="step4">
-                <h5 style="margin-bottom:15px">{translate key="plugins.generic.jatsWizard.wizard.reviewRefs"}
-                    <a href="#" style="float:right" class="btn btn-sm btn-secondary" id="regenerate-references">{translate key="plugins.generic.jatsWizard.wizard.regenOjs"}</a>
-                </h5>
-                <!-- enlace tipo button right para regenerar referencias -->
+                <div class="step-header-bar">
+                    <h5 class="mb-0">{translate key="plugins.generic.jatsWizard.wizard.reviewRefs"}</h5>
+                    <a href="#" class="btn btn-sm btn-outline-secondary" id="regenerate-references">
+                        <i class="fa-solid fa-arrows-rotate me-1" aria-hidden="true"></i>{translate key="plugins.generic.jatsWizard.wizard.regenOjs"}
+                    </a>
+                </div>
                 
                 <div id="referenceCards">
                     <!-- Las tarjetas se generarán dinámicamente con JavaScript -->
@@ -424,7 +436,9 @@
 
             <!-- Paso 6: Revisión de citaciones -->
             <div class="step" id="step5">
-                <h5>{translate key="plugins.generic.jatsWizard.wizard.reviewCitations"}</h5>
+                <div class="step-header-bar">
+                    <h5 class="mb-0">{translate key="plugins.generic.jatsWizard.wizard.reviewCitations"}</h5>
+                </div>
                 <div id="articleText">
                     <!-- El texto del artículo se generará dinámicamente con JavaScript -->
                 </div>

@@ -467,61 +467,40 @@ class Wizard {
 
         const panel = document.createElement('div');
         panel.id = 'search-nav-panel';
-        panel.style.position = 'fixed';
-        panel.style.bottom = '0';
-        panel.style.left = '0';
-        panel.style.right = '0';
-        panel.style.backgroundColor = '#007bff'; // Azul
-        panel.style.color = 'white';
-        panel.style.boxShadow = '0 -2px 10px rgba(0,0,0,0.5)';
-        panel.style.display = 'flex';
-        panel.style.alignItems = 'center';
-        panel.style.justifyContent = 'space-between';
-        panel.style.padding = '10px 20px';
-        panel.style.fontFamily = 'Arial, sans-serif';
-        panel.style.transition = 'transform 0.3s ease';
-        panel.style.transform = 'translateY(100%)';
 
         requestAnimationFrame(() => {
-            panel.style.transform = 'translateY(0)';
+            panel.classList.add('is-visible');
         });
 
         const info = document.createElement('div');
         info.textContent = `Encontradas ${spans.length} coincidencias de "${searchString}"`;
 
         const controls = document.createElement('div');
-        controls.style.display = 'flex';
-        controls.style.alignItems = 'center';
-        controls.style.gap = '10px';
+        controls.className = 'search-nav-controls';
 
         const upButton = document.createElement('button');
-        upButton.classList.add('panel-button');
-        upButton.innerHTML = '▲';
-
+        upButton.type = 'button';
+        upButton.className = 'panel-button';
+        upButton.innerHTML = '<i class="fas fa-chevron-up"></i>';
 
         const downButton = document.createElement('button');
-        downButton.innerHTML = '▼';
-        downButton.classList.add('panel-button');
-
+        downButton.type = 'button';
+        downButton.className = 'panel-button';
+        downButton.innerHTML = '<i class="fas fa-chevron-down"></i>';
 
         const indicator = document.createElement('div');
-        indicator.classList.add('panel-indicator');
+        indicator.className = 'panel-indicator';
         indicator.textContent = `${currentIndex + 1} / ${spans.length}`;
 
         const assignButton = document.createElement('button');
-        assignButton.textContent = 'Asignar referencia';
-        assignButton.style.cursor = 'pointer';
-        assignButton.style.width = '160px';
-        assignButton.style.padding = '5px 10px';
-        assignButton.style.background = 'transparent';
-        assignButton.style.color = 'white';
-        assignButton.style.textDecoration = 'underline';
-        assignButton.style.border = 'none';
-        assignButton.style.borderRadius = '5px';
+        assignButton.type = 'button';
+        assignButton.className = 'panel-assign-btn';
+        assignButton.innerHTML = '<i class="fas fa-link"></i> Asignar referencia';
 
         const closeButton = document.createElement('button');
-        closeButton.innerHTML = '❌';
-        closeButton.classList.add('panel-button');
+        closeButton.type = 'button';
+        closeButton.className = 'panel-button';
+        closeButton.innerHTML = '<i class="fas fa-xmark"></i>';
 
 
         controls.appendChild(upButton);
@@ -1623,10 +1602,7 @@ class Wizard {
             card.dataset.id = item.id;
 
             const cardHeader = document.createElement("div");
-            cardHeader.classList.add("card-header", "py-1", "px-2");
-            cardHeader.style.display = "flex";
-            cardHeader.style.justifyContent = "space-between";
-            cardHeader.style.alignItems = "center";
+            cardHeader.classList.add("card-header", "d-flex", "justify-content-between", "align-items-center", "gap-2");
 
             // Cabecera localizada con cardinalidad estrictamente numérica ("Figura N" / "Tabla N")
             const headerLabelContainer = document.createElement("div");
@@ -1642,7 +1618,10 @@ class Wizard {
 
             if (item.type === "table-group") {
                 const groupBadge = document.createElement("span");
-                groupBadge.classList.add("badge", "bg-info", "text-dark");
+                groupBadge.classList.add("badge", "rounded-pill");
+                groupBadge.style.background = "var(--wiz-primary-soft)";
+                groupBadge.style.color = "var(--wiz-primary)";
+                groupBadge.style.border = "1px solid #bae6fd";
                 const groupLabel = i18n.tableGroup || "Grupo de tablas";
                 const panelCount = Array.isArray(item.panels) ? item.panels.length : 0;
                 groupBadge.textContent = `${groupLabel} (${panelCount})`;
@@ -1724,10 +1703,13 @@ class Wizard {
                 img.alt = item.title || (i18n.untitled || "Sin título");
                 card.appendChild(img);
             } else if (item.type === "table") {
+                const tableWrap = document.createElement("div");
+                tableWrap.classList.add("table-responsive", "p-2");
                 const table = document.createElement("table");
-                table.classList.add("table");
+                table.classList.add("table", "table-sm", "table-bordered", "mb-0");
                 table.innerHTML = item.html || "<tr><td>Tabla vacía</td></tr>"; // Usar `item.html` si existe
-                card.appendChild(table);
+                tableWrap.appendChild(table);
+                card.appendChild(tableWrap);
             } else if (item.type === "table-group") {
                 const groupBody = document.createElement("div");
                 groupBody.classList.add("wizard-table-group-body", "p-2");
@@ -1888,589 +1870,319 @@ class Wizard {
     }
     _generateReferenceForms(data) {
 
-        let validFields = [
+        const validFields = [
             'accessed', 'collection-title', 'container-title', 'DOI', 'edition',
             'genre', 'ISBN', 'issued', 'issue', 'language', 'note', 'page', 'publisher',
             'publisher-place', 'title', 'type', 'URL', 'volume',
         ];
-        const container = document.createElement("div"); // Contenedor para todas las tarjetas
+        const container = document.createElement("div");
+
+        const reRenderAll = () => {
+            const parent = container.parentNode;
+            if (parent) {
+                const newContainer = this._generateReferenceForms(this.csl);
+                parent.replaceChild(newContainer, container);
+            }
+        };
 
         data.forEach((item, index) => {
-            // Crear el contenedor de la tarjeta
             const card = document.createElement("div");
-            card.className = "card mb-3 reference-card";
-            card.id = `reference-card-${index}`; // Asignar un ID único a cada tarjeta
+            card.className = "card reference-card";
+            card.id = `reference-card-${index}`;
             card.setAttribute('data-index', index);
 
-            // Crear el cuerpo de la tarjeta
-            const cardBody = document.createElement("div");
-            cardBody.className = "card-body";
-
-            // --- Header (title + dropdown) ---
+            // --- Header unificado (número inline + título + menú ⋮) ---
             const headerDiv = document.createElement("div");
-            headerDiv.className = "d-flex justify-content-between align-items-start";
+            headerDiv.className = "ref-card-header";
 
-            // Título de la tarjeta
+            const titleWrap = document.createElement("div");
+            titleWrap.className = "ref-card-title-wrap";
+
+            const numberBadge = document.createElement("span");
+            numberBadge.className = "ref-number-badge";
+            numberBadge.textContent = index + 1;
+
             const cardTitle = document.createElement("h6");
-            cardTitle.className = "card-title mb-0";
+            cardTitle.className = "card-title";
             cardTitle.textContent = item.note || `Referencia ${index + 1}`;
 
-            // Dropdown (Bootstrap) a la derecha del título
+            titleWrap.appendChild(numberBadge);
+            titleWrap.appendChild(cardTitle);
+
             const dropdownWrapper = document.createElement("div");
-            dropdownWrapper.className = "btn-group";
+            dropdownWrapper.className = "dropdown flex-shrink-0";
 
             const dropdownBtn = document.createElement("button");
-            dropdownBtn.className = "btn btn-sm btn-outline-secondary dropdown-toggle";
+            dropdownBtn.className = "btn btn-sm btn-outline-secondary dropdown-toggle no-caret ref-menu-btn";
             dropdownBtn.type = "button";
-            // atributo para Bootstrap 5
             dropdownBtn.setAttribute("data-bs-toggle", "dropdown");
             dropdownBtn.setAttribute("aria-expanded", "false");
-            dropdownBtn.innerHTML = "⋮";
+            dropdownBtn.innerHTML = '<i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>';
 
             const dropdownMenu = document.createElement("ul");
-            dropdownMenu.className = "dropdown-menu dropdown-menu-end";
+            dropdownMenu.className = "dropdown-menu dropdown-menu-end shadow-sm";
 
-            const liAddAbove = document.createElement("li");
-            const addAboveLink = document.createElement("button");
-            addAboveLink.className = "dropdown-item";
-            addAboveLink.type = "button";
-            addAboveLink.textContent = `⊕ ${window.WIZARD_I18N.insertBefore}`;
-            liAddAbove.appendChild(addAboveLink);
+            const makeDropdownItem = (iconClass, labelText, extraClass = '') => {
+                const li = document.createElement("li");
+                const btn = document.createElement("button");
+                btn.className = `dropdown-item d-flex align-items-center gap-2 small ${extraClass}`.trim();
+                btn.type = "button";
+                btn.innerHTML = `<i class="${iconClass}" style="width:14px;text-align:center;" aria-hidden="true"></i><span></span>`;
+                btn.querySelector("span").textContent = labelText;
+                li.appendChild(btn);
+                return { li, btn };
+            };
 
-            const liAddBelow = document.createElement("li");
-            const addBelowLink = document.createElement("button");
-            addBelowLink.className = "dropdown-item";
-            addBelowLink.type = "button";
-            addBelowLink.textContent = `⊕ ${window.WIZARD_I18N.insertAfter}`;
-            liAddBelow.appendChild(addBelowLink);
+            const above = makeDropdownItem("fa-solid fa-arrow-up", window.WIZARD_I18N.insertBefore || "Insertar antes");
+            const below = makeDropdownItem("fa-solid fa-arrow-down", window.WIZARD_I18N.insertAfter || "Insertar después");
+            const del = makeDropdownItem("fa-solid fa-trash", window.WIZARD_I18N.deleteReference || "Eliminar referencia", "text-danger");
 
-            const liDelete = document.createElement("li");
-            const deleteLink = document.createElement("button");
-            deleteLink.className = "dropdown-item text-danger";
-            deleteLink.type = "button";
-            deleteLink.textContent = `🗑️ ${window.WIZARD_I18N.deleteReference}`;
-            liDelete.appendChild(deleteLink);
+            const dividerLi = document.createElement("li");
+            const dividerHr = document.createElement("hr");
+            dividerHr.className = "dropdown-divider";
+            dividerLi.appendChild(dividerHr);
 
-            dropdownMenu.appendChild(liAddAbove);
-            dropdownMenu.appendChild(liAddBelow);
-            dropdownMenu.appendChild(document.createElement("li").appendChild(document.createElement("hr"))); // separador visual (no obligatorio)
-            // Nota: algunos navegadores/BS requieren <li><hr class="dropdown-divider"></li>, pero lo dejamos simple.
-            // Mejor usar la clase si lo prefieres:
-            // const divider = document.createElement("li"); const hr = document.createElement("hr"); hr.className = "dropdown-divider"; divider.appendChild(hr); dropdownMenu.appendChild(divider);
-
-            dropdownMenu.appendChild(liDelete);
+            dropdownMenu.appendChild(above.li);
+            dropdownMenu.appendChild(below.li);
+            dropdownMenu.appendChild(dividerLi);
+            dropdownMenu.appendChild(del.li);
 
             dropdownWrapper.appendChild(dropdownBtn);
             dropdownWrapper.appendChild(dropdownMenu);
 
-            // Añadir título y dropdown al header
-            headerDiv.appendChild(cardTitle);
+            headerDiv.appendChild(titleWrap);
             headerDiv.appendChild(dropdownWrapper);
 
-            // --- Handlers del dropdown ---
-            // Añadir referencia arriba
-            addAboveLink.addEventListener("click", (e) => {
+            above.btn.addEventListener("click", (e) => {
                 e.preventDefault();
-                const cardEl = card; // card actual
-                const idx = parseInt(cardEl.getAttribute('data-index'), 10);
+                const idx = parseInt(card.getAttribute('data-index'), 10);
                 if (!this.csl) this.csl = [];
-                // Crear referencia vacía por defecto (puedes personalizar la estructura)
-                const newRef = { author: [{}], _modified: true };
-                this.csl.splice(idx, 0, newRef); // insertar antes
+                this.csl.splice(idx, 0, { author: [{}], _modified: true });
                 this.setDirty(true);
-                // Re-renderizar el contenedor por simplicidad (mantener índices coherentes)
-                const parent = container.parentNode;
-                if (parent) {
-                    const newContainer = this._generateReferenceForms(this.csl);
-                    parent.replaceChild(newContainer, container);
-                }
+                reRenderAll();
             });
 
-            // Añadir referencia abajo
-            addBelowLink.addEventListener("click", (e) => {
+            below.btn.addEventListener("click", (e) => {
                 e.preventDefault();
-                const cardEl = card;
-                const idx = parseInt(cardEl.getAttribute('data-index'), 10);
+                const idx = parseInt(card.getAttribute('data-index'), 10);
                 if (!this.csl) this.csl = [];
-                const newRef = { author: [{}], _modified: true };
-                this.csl.splice(idx + 1, 0, newRef); // insertar después
+                this.csl.splice(idx + 1, 0, { author: [{}], _modified: true });
                 this.setDirty(true);
-                const parent = container.parentNode;
-                if (parent) {
-                    const newContainer = this._generateReferenceForms(this.csl);
-                    parent.replaceChild(newContainer, container);
-                }
+                reRenderAll();
             });
 
-            // Eliminar referencia
-            deleteLink.addEventListener("click", (e) => {
+            del.btn.addEventListener("click", (e) => {
                 e.preventDefault();
-                const cardEl = card;
-                const idx = parseInt(cardEl.getAttribute('data-index'), 10);
+                const idx = parseInt(card.getAttribute('data-index'), 10);
                 if (!this.csl) this.csl = [];
-                // Confirmación simple (opcional)
-                //if (!confirm(window.WIZARD_I18N.deleteRef.replace('${idx + 1}', idx + 1))) return;
                 this.csl.splice(idx, 1);
                 this.setDirty(true);
-                const parent = container.parentNode;
-                if (parent) {
-                    const newContainer = this._generateReferenceForms(this.csl);
-                    parent.replaceChild(newContainer, container);
-                }
+                reRenderAll();
             });
 
-            // Crear el formulario
+            // --- Cuerpo de la tarjeta ---
+            const cardBody = document.createElement("div");
+            cardBody.className = "card-body ref-card-body";
+
             const form = document.createElement("form");
             form.id = `reference${index}`;
+            form.addEventListener("submit", (e) => e.preventDefault());
+
+            const authorsGroup = document.createElement("div");
+            authorsGroup.className = "d-flex flex-column gap-2 ref-authors-group";
+            const editorsGroup = document.createElement("div");
+            editorsGroup.className = "d-flex flex-column gap-2 ref-editors-group";
+            const fieldsGroup = document.createElement("div");
+            fieldsGroup.className = "d-flex flex-column gap-2 ref-fields-group";
+
+            const createPersonRow = (roleKey, labelPrefix, personObj, rowIdx) => {
+                const row = document.createElement("div");
+                row.className = roleKey === "editor" ? "editor-row author-row" : "author-row";
+                row.setAttribute('data-index', rowIdx);
+
+                const label = document.createElement("label");
+                label.textContent = `${labelPrefix} ${rowIdx + 1}`;
+
+                const familyInput = document.createElement("input");
+                familyInput.type = "text";
+                familyInput.className = "form-control form-control-sm";
+                familyInput.name = roleKey === "editor" ? `editor_family${rowIdx + 1}` : `family${rowIdx + 1}`;
+                familyInput.placeholder = "Apellidos";
+                familyInput.value = (personObj && personObj.family) || "";
+
+                const givenInput = document.createElement("input");
+                givenInput.type = "text";
+                givenInput.className = "form-control form-control-sm";
+                givenInput.name = roleKey === "editor" ? `editor_given${rowIdx + 1}` : `given${rowIdx + 1}`;
+                givenInput.placeholder = "Nombre";
+                givenInput.value = (personObj && personObj.given) || "";
+
+                const syncPerson = () => {
+                    const cardIdx = parseInt(card.getAttribute('data-index'), 10);
+                    const currentIdx = Array.from(row.parentNode.children).indexOf(row);
+                    if (!this.csl[cardIdx]) this.csl[cardIdx] = {};
+                    if (!Array.isArray(this.csl[cardIdx][roleKey])) this.csl[cardIdx][roleKey] = [];
+                    if (!this.csl[cardIdx][roleKey][currentIdx]) this.csl[cardIdx][roleKey][currentIdx] = {};
+                    this.csl[cardIdx][roleKey][currentIdx].family = familyInput.value;
+                    this.csl[cardIdx][roleKey][currentIdx].given = givenInput.value;
+                    this.csl[cardIdx]._modified = true;
+                    this.setDirty(true);
+                };
+                familyInput.addEventListener("input", syncPerson);
+                givenInput.addEventListener("input", syncPerson);
+
+                const deleteBtn = document.createElement("button");
+                deleteBtn.type = "button";
+                deleteBtn.className = "btn btn-sm delete ref-row-del-btn";
+                deleteBtn.title = `Eliminar ${labelPrefix.toLowerCase()}`;
+                deleteBtn.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+                deleteBtn.onclick = () => {
+                    const cardIdx = parseInt(card.getAttribute('data-index'), 10);
+                    const currentIdx = Array.from(row.parentNode.children).indexOf(row);
+                    if (this.csl[cardIdx] && Array.isArray(this.csl[cardIdx][roleKey]) && currentIdx >= 0) {
+                        this.csl[cardIdx][roleKey].splice(currentIdx, 1);
+                        this.csl[cardIdx]._modified = true;
+                        this.setDirty(true);
+                    }
+                    const groupParent = row.parentNode;
+                    row.remove();
+                    Array.from(groupParent.children).forEach((el, k) => {
+                        el.setAttribute('data-index', k);
+                        const lbl = el.querySelector('label');
+                        if (lbl) lbl.textContent = `${labelPrefix} ${k + 1}`;
+                    });
+                };
+
+                row.appendChild(label);
+                row.appendChild(familyInput);
+                row.appendChild(givenInput);
+                row.appendChild(deleteBtn);
+                return row;
+            };
+
             if (!item.author || !Array.isArray(item.author) || item.author.length === 0) {
-                // Si no hay autores, añadir un autor vacío por defecto
                 item.author = [{}];
             }
-            // Manejar autores (multivaluado)
-            if (item.author && Array.isArray(item.author)) {
-                item.author.forEach((author, i) => {
-                    const authorRow = document.createElement("div");
-                    authorRow.className = "author-row";
-                    authorRow.setAttribute('data-index', i); // Añadir data-index para referencia
+            item.author.forEach((author, i) => {
+                authorsGroup.appendChild(createPersonRow("author", "Autor", author, i));
+            });
 
-                    const label = document.createElement("label");
-                    label.textContent = `Autor ${i + 1}`;
-
-                    const familyInput = document.createElement("input");
-                    familyInput.type = "text";
-                    familyInput.name = `family${i + 1}`;
-                    familyInput.value = author.family || "";
-                    familyInput.onkeyup = () => {
-                        const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                        if (!this.csl[index]) {
-                            this.csl[index] = {}; // Asegurarse de que el objeto exista
-                        }
-                        if (!this.csl[index].author) {
-                            this.csl[index].author = []; // Asegurarse de que el array exista
-                        }
-                        if (!this.csl[index].author[i]) {
-                            this.csl[index].author[i] = {}; // Asegurarse de que el objeto autor exista
-                        }
-                        this.csl[index].author[i].family = familyInput.value; // Actualizar el atributo family
-                        this.csl[index]._modified = true;
-                        this.setDirty(true);
-                        console.log(index, i, 'family', familyInput.value);
-                    }
-
-                    const givenInput = document.createElement("input");
-                    givenInput.type = "text";
-                    givenInput.name = `given${i + 1}`;
-                    givenInput.value = author.given || "";
-                    givenInput.onkeyup = () => {
-                        const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                        if (!this.csl[index]) {
-                            this.csl[index] = {}; // Asegurarse de que el objeto exista
-                        }
-                        if (!this.csl[index].author) {
-                            this.csl[index].author = []; // Asegurarse de que el array exista
-                        }
-                        if (!this.csl[index].author[i]) {
-                            this.csl[index].author[i] = {}; // Asegurarse de que el objeto autor exista
-                        }
-                        this.csl[index].author[i].given = givenInput.value; // Actualizar el atributo given
-                        this.csl[index]._modified = true;
-                        this.setDirty(true);
-                        console.log(index, i, 'given', givenInput.value);
-                    }
-
-                    // Botón de eliminar (basura)
-                    const deleteBtn = document.createElement("button");
-                    deleteBtn.type = "button";
-                    deleteBtn.className = "btn delete ms-2";
-                    deleteBtn.innerHTML = '🆇';
-                    deleteBtn.onclick = () => {
-                        const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                        const authorIndex = parseInt(authorRow.getAttribute('data-index'));
-                        if (this.csl[index] && this.csl[index].author && this.csl[index].author[authorIndex]) {
-                            this.csl[index].author.splice(authorIndex, 1); // Eliminar el autor del objeto csl
-                            this.csl[index]._modified = true;
-                            this.setDirty(true);
-                        }
-                        authorRow.remove(); // Eliminar el autor
-                    }
-
-                    authorRow.appendChild(label);
-                    authorRow.appendChild(familyInput);
-                    authorRow.appendChild(givenInput);
-                    authorRow.appendChild(deleteBtn);
-                    form.appendChild(authorRow);
-                });
+            if (item.editor && typeof item.editor === "string") {
+                item.editor = [{ family: item.editor, given: "" }];
             }
-
-            // Botón "Añadir autor"
-            const addAuthorBtn = document.createElement("button");
-            addAuthorBtn.type = "button";
-            addAuthorBtn.className = "btn add-button mt-2";
-            addAuthorBtn.textContent = `⊕ ${window.WIZARD_I18N.addAuthor}`;
-            addAuthorBtn.onclick = () => {
-                const newAuthorRow = document.createElement("div");
-                newAuthorRow.className = "author-row";
-                newAuthorRow.setAttribute("data-index", form.querySelectorAll('.author-row').length);
-                let nextId = form.querySelectorAll('.author-row').length + 1
-                const label = document.createElement("label");
-                label.textContent = `Autor ${nextId}`;
-
-                const familyInput = document.createElement("input");
-                familyInput.type = "text";
-                familyInput.name = `family${nextId}`;
-                familyInput.onkeyup = () => {
-                    const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                    if (!this.csl[index]) {
-                        this.csl[index] = {}; // Asegurarse de que el objeto exista
-                    }
-                    if (!this.csl[index].author) {
-                        this.csl[index].author = []; // Asegurarse de que el array exista
-                    }
-                    if (!this.csl[index].author[nextId - 1]) {
-                        this.csl[index].author[nextId - 1] = {}; // Asegurarse de que el objeto autor exista
-                    }
-                    this.csl[index].author[nextId - 1].family = familyInput.value; // Actualizar el atributo family
-                    this.csl[index]._modified = true;
-                    this.setDirty(true);
-                    console.log(index, nextId - 1, 'family', familyInput.value);
-                }
-
-                const givenInput = document.createElement("input");
-                givenInput.type = "text";
-                givenInput.name = `given${nextId}`;
-                givenInput.onkeyup = () => {
-                    const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                    if (!this.csl[index]) {
-                        this.csl[index] = {}; // Asegurarse de que el objeto exista
-                    }
-                    if (!this.csl[index].author) {
-                        this.csl[index].author = []; // Asegurarse de que el array exista
-                    }
-                    if (!this.csl[index].author[nextId - 1]) {
-                        this.csl[index].author[nextId - 1] = {}; // Asegurarse de que el objeto autor exista
-                    }
-                    this.csl[index].author[nextId - 1].given = givenInput.value; // Actualizar el atributo given
-                    this.csl[index]._modified = true;
-                    this.setDirty(true);
-                    console.log(index, nextId - 1, 'given', givenInput.value);
-                }
-
-                // Botón de eliminar (basura)
-                const deleteBtn = document.createElement("button");
-                deleteBtn.type = "button";
-                deleteBtn.className = "btn delete ms-2";
-                deleteBtn.innerHTML = '🆇';
-                deleteBtn.onclick = () => {
-                    const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                    const authorIndex = parseInt(newAuthorRow.getAttribute('data-index'));
-                    if (this.csl[index] && this.csl[index].author && this.csl[index].author[authorIndex]) {
-
-                        this.csl[index].author.splice(authorIndex, 1); // Eliminar el autor del objeto csl
-                        this.csl[index]._modified = true;
-                        this.setDirty(true);
-
-                    }
-                    newAuthorRow.remove(); // Eliminar el autor
-                }
-
-                newAuthorRow.appendChild(label);
-                newAuthorRow.appendChild(familyInput);
-                newAuthorRow.appendChild(givenInput);
-                newAuthorRow.appendChild(deleteBtn);
-
-                // Insertar la nueva fila justo antes del botón "Añadir autor"
-                form.insertBefore(newAuthorRow, addAuthorBtn);
-                const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                if (!this.csl[index]) {
-                    this.csl[index] = {}; // Asegurarse de que el objeto exista
-                }
-                if (!this.csl[index].author) {
-                    this.csl[index].author = []; // Asegurarse de que el array exista
-                }
-                this.csl[index].author.push({ family: "", given: "" }); // Añadir un nuevo autor vacío
-                this.csl[index]._modified = true;
-                this.setDirty(true);
-                console.log(index, window.WIZARD_I18N.newAuthorAdded);
-            };
-
-            // Añadir el botón para agregar autores
-            if (item.author && Array.isArray(item.author)) {
-                form.appendChild(addAuthorBtn);
-            }
-
-            // Manejar editores (multivaluado)
             if (item.editor && Array.isArray(item.editor)) {
                 item.editor.forEach((editor, i) => {
-                    const editorRow = document.createElement("div");
-                    editorRow.className = "editor-row author-row";
-                    editorRow.setAttribute('data-index', i); // Añadir data-index para referencia
-
-                    const label = document.createElement("label");
-                    label.textContent = `Editor ${i + 1}`;
-
-                    const familyInput = document.createElement("input");
-                    familyInput.type = "text";
-                    familyInput.name = `editor_family${i + 1}`;
-                    familyInput.value = editor.family || "";
-                    familyInput.onkeyup = () => {
-                        const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                        if (!this.csl[index]) {
-                            this.csl[index] = {}; 
-                        }
-                        if (!this.csl[index].editor) {
-                            this.csl[index].editor = []; 
-                        }
-                        if (!this.csl[index].editor[i]) {
-                            this.csl[index].editor[i] = {}; 
-                        }
-                        this.csl[index].editor[i].family = familyInput.value; 
-                        this.csl[index]._modified = true;
-                        this.setDirty(true);
-                    }
-
-                    const givenInput = document.createElement("input");
-                    givenInput.type = "text";
-                    givenInput.name = `editor_given${i + 1}`;
-                    givenInput.value = editor.given || "";
-                    givenInput.onkeyup = () => {
-                        const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                        if (!this.csl[index]) {
-                            this.csl[index] = {}; 
-                        }
-                        if (!this.csl[index].editor) {
-                            this.csl[index].editor = []; 
-                        }
-                        if (!this.csl[index].editor[i]) {
-                            this.csl[index].editor[i] = {}; 
-                        }
-                        this.csl[index].editor[i].given = givenInput.value; 
-                        this.csl[index]._modified = true;
-                        this.setDirty(true);
-                    }
-
-                    const deleteBtn = document.createElement("button");
-                    deleteBtn.type = "button";
-                    deleteBtn.className = "btn delete ms-2";
-                    deleteBtn.innerHTML = '🆇';
-                    deleteBtn.onclick = () => {
-                        const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                        const editorIndex = parseInt(editorRow.getAttribute('data-index'));
-                        if (this.csl[index] && this.csl[index].editor && this.csl[index].editor[editorIndex]) {
-                            this.csl[index].editor.splice(editorIndex, 1); 
-                            this.csl[index]._modified = true;
-                            this.setDirty(true);
-                        }
-                        editorRow.remove(); 
-                    }
-
-                    editorRow.appendChild(label);
-                    editorRow.appendChild(familyInput);
-                    editorRow.appendChild(givenInput);
-                    editorRow.appendChild(deleteBtn);
-                    form.appendChild(editorRow);
+                    editorsGroup.appendChild(createPersonRow("editor", "Editor", editor, i));
                 });
-            } else if (item.editor && typeof item.editor === "string") {
-                // Conversión de editor string a array para homogeneizar
-                item.editor = [{family: item.editor, given: ""}];
-                const editorRow = document.createElement("div");
-                editorRow.className = "editor-row author-row";
-                editorRow.setAttribute('data-index', 0);
-                const label = document.createElement("label");
-                label.textContent = `Editor 1`;
-                const familyInput = document.createElement("input");
-                familyInput.type = "text";
-                familyInput.name = `editor_family1`;
-                familyInput.value = item.editor[0].family;
-                familyInput.onkeyup = () => {
-                    const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                    if (!this.csl[index]) this.csl[index] = {};
-                    if (!this.csl[index].editor) this.csl[index].editor = [];
-                    if (!this.csl[index].editor[0]) this.csl[index].editor[0] = {};
-                    this.csl[index].editor[0].family = familyInput.value;
-                    this.csl[index]._modified = true;
-                    this.setDirty(true);
-                }
-                const givenInput = document.createElement("input");
-                givenInput.type = "text";
-                givenInput.name = `editor_given1`;
-                givenInput.value = "";
-                givenInput.onkeyup = () => {
-                    const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                    if (!this.csl[index]) this.csl[index] = {};
-                    if (!this.csl[index].editor) this.csl[index].editor = [];
-                    if (!this.csl[index].editor[0]) this.csl[index].editor[0] = {};
-                    this.csl[index].editor[0].given = givenInput.value;
-                    this.csl[index]._modified = true;
-                    this.setDirty(true);
-                }
-                const deleteBtn = document.createElement("button");
-                deleteBtn.type = "button";
-                deleteBtn.className = "btn delete ms-2";
-                deleteBtn.innerHTML = '🆇';
-                deleteBtn.onclick = () => {
-                    const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                    if (this.csl[index] && this.csl[index].editor && this.csl[index].editor[0]) {
-                        this.csl[index].editor.splice(0, 1);
-                        this.csl[index]._modified = true;
-                        this.setDirty(true);
-                    }
-                    editorRow.remove();
-                }
-                editorRow.appendChild(label);
-                editorRow.appendChild(familyInput);
-                editorRow.appendChild(givenInput);
-                editorRow.appendChild(deleteBtn);
-                form.appendChild(editorRow);
             }
 
-            // Botón "Añadir editor"
-            const addEditorBtn = document.createElement("button");
-            addEditorBtn.type = "button";
-            addEditorBtn.className = "btn add-button mt-2";
-            addEditorBtn.textContent = `⊕ ${window.WIZARD_I18N.addEditor || "Añadir editor"}`;
-            addEditorBtn.onclick = () => {
-                const newEditorRow = document.createElement("div");
-                newEditorRow.className = "editor-row author-row";
-                newEditorRow.setAttribute("data-index", form.querySelectorAll('.editor-row').length);
-                let nextId = form.querySelectorAll('.editor-row').length + 1
-                const label = document.createElement("label");
-                label.textContent = `Editor ${nextId}`;
-
-                const familyInput = document.createElement("input");
-                familyInput.type = "text";
-                familyInput.name = `editor_family${nextId}`;
-                familyInput.onkeyup = () => {
-                    const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                    if (!this.csl[index]) {
-                        this.csl[index] = {}; 
-                    }
-                    if (!this.csl[index].editor) {
-                        this.csl[index].editor = []; 
-                    }
-                    if (!this.csl[index].editor[nextId - 1]) {
-                        this.csl[index].editor[nextId - 1] = {}; 
-                    }
-                    this.csl[index].editor[nextId - 1].family = familyInput.value; 
-                    this.csl[index]._modified = true;
-                    this.setDirty(true);
-                }
-
-                const givenInput = document.createElement("input");
-                givenInput.type = "text";
-                givenInput.name = `editor_given${nextId}`;
-                givenInput.onkeyup = () => {
-                    const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                    if (!this.csl[index]) {
-                        this.csl[index] = {}; 
-                    }
-                    if (!this.csl[index].editor) {
-                        this.csl[index].editor = []; 
-                    }
-                    if (!this.csl[index].editor[nextId - 1]) {
-                        this.csl[index].editor[nextId - 1] = {}; 
-                    }
-                    this.csl[index].editor[nextId - 1].given = givenInput.value; 
-                    this.csl[index]._modified = true;
-                    this.setDirty(true);
-                }
-
-                const deleteBtn = document.createElement("button");
-                deleteBtn.type = "button";
-                deleteBtn.className = "btn delete ms-2";
-                deleteBtn.innerHTML = '🆇';
-                deleteBtn.onclick = () => {
-                    const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                    const editorIndex = parseInt(newEditorRow.getAttribute('data-index'));
-                    if (this.csl[index] && this.csl[index].editor && this.csl[index].editor[editorIndex]) {
-                        this.csl[index].editor.splice(editorIndex, 1); 
-                        this.csl[index]._modified = true;
-                        this.setDirty(true);
-                    }
-                    newEditorRow.remove(); 
-                }
-
-                newEditorRow.appendChild(label);
-                newEditorRow.appendChild(familyInput);
-                newEditorRow.appendChild(givenInput);
-                newEditorRow.appendChild(deleteBtn);
-
-                form.insertBefore(newEditorRow, addEditorBtn);
-                const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                if (!this.csl[index]) {
-                    this.csl[index] = {}; 
-                }
-                if (!this.csl[index].editor) {
-                    this.csl[index].editor = []; 
-                }
-                this.csl[index].editor.push({ family: "", given: "" }); 
-                this.csl[index]._modified = true;
-                this.setDirty(true);
-            };
-
-            // Mostrar siempre el botón añadir editor
-            form.appendChild(addEditorBtn);
-
-            // Manejar el resto de atributos
+            // Resto de atributos
             Object.keys(item).forEach(attr => {
-                if (attr !== "author" && attr !== "editor" && attr !== "citation-number" && !attr.match(/^_/)) { // Omitir citation-number y editor
+                if (attr !== "author" && attr !== "editor" && attr !== "citation-number" && !attr.match(/^_/)) {
                     const row = document.createElement("div");
-                    row.className = "form-row"; // Clase para el estilo
+                    row.className = "form-row";
 
                     const label = document.createElement("label");
-                    label.htmlFor = `${attr}-input`;
+                    const inputId = `ref-${index}-${attr}`;
+                    label.htmlFor = inputId;
                     label.textContent = attr;
+                    label.title = attr;
 
                     const input = document.createElement("input");
                     input.type = "text";
+                    input.id = inputId;
+                    input.className = "form-control form-control-sm";
                     input.name = attr;
                     input.value = item[attr] || "";
-                    input.onkeyup = () => {
-                        const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                        if (!this.csl[index]) {
-                            this.csl[index] = {}; // Asegurarse de que el objeto exista
-                        }
-                        this.csl[index][attr] = input.value; // Actualizar el atributo en el
-                        this.csl[index]._modified = true;
+                    input.addEventListener("input", () => {
+                        const cardIdx = parseInt(card.getAttribute('data-index'), 10);
+                        if (!this.csl[cardIdx]) this.csl[cardIdx] = {};
+                        this.csl[cardIdx][attr] = input.value;
+                        this.csl[cardIdx]._modified = true;
                         this.setDirty(true);
-                        console.log(index, attr, input.value);
-                    }
+                    });
 
-                    // Botón de eliminar (basura)
                     const deleteBtn = document.createElement("button");
                     deleteBtn.type = "button";
-                    deleteBtn.className = "btn delete ms-2";
-                    deleteBtn.innerHTML = '🆇';
+                    deleteBtn.className = "btn btn-sm delete ref-row-del-btn";
+                    deleteBtn.title = `Eliminar ${attr}`;
+                    deleteBtn.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
                     deleteBtn.onclick = () => {
-                        // Busca el data-index del div padre que contenga clase reference-card
-                        const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                        delete (this.csl[index][attr]); // Eliminar el atributo del objeto csl
-                        this.csl[index]._modified = true;
-                        this.setDirty(true);
-                        row.remove(); // Eliminar el campo
-                    }
+                        const cardIdx = parseInt(card.getAttribute('data-index'), 10);
+                        if (this.csl[cardIdx]) {
+                            delete this.csl[cardIdx][attr];
+                            this.csl[cardIdx]._modified = true;
+                            this.setDirty(true);
+                        }
+                        row.remove();
+                    };
 
                     row.appendChild(label);
                     row.appendChild(input);
                     row.appendChild(deleteBtn);
-                    form.appendChild(row);
+                    fieldsGroup.appendChild(row);
                 }
             });
 
-            // Botón "Añadir campo"
+            // Barra unificada de acciones (+ Autor, + Editor, + Campo)
+            const actionsBar = document.createElement("div");
+            actionsBar.className = "ref-actions-bar";
+
+            const addAuthorBtn = document.createElement("button");
+            addAuthorBtn.type = "button";
+            addAuthorBtn.className = "btn btn-sm add-button ref-add-btn";
+            addAuthorBtn.innerHTML = `<i class="fa-solid fa-plus" aria-hidden="true"></i><span></span>`;
+            addAuthorBtn.querySelector("span").textContent = window.WIZARD_I18N.addAuthor || "Añadir autor";
+            addAuthorBtn.onclick = () => {
+                const cardIdx = parseInt(card.getAttribute('data-index'), 10);
+                if (!this.csl[cardIdx]) this.csl[cardIdx] = {};
+                if (!Array.isArray(this.csl[cardIdx].author)) this.csl[cardIdx].author = [];
+                const nextIdx = authorsGroup.children.length;
+                const newObj = { family: "", given: "" };
+                this.csl[cardIdx].author.push(newObj);
+                this.csl[cardIdx]._modified = true;
+                this.setDirty(true);
+                const newRow = createPersonRow("author", "Autor", newObj, nextIdx);
+                authorsGroup.appendChild(newRow);
+                const firstInput = newRow.querySelector("input");
+                if (firstInput) firstInput.focus();
+            };
+
+            const addEditorBtn = document.createElement("button");
+            addEditorBtn.type = "button";
+            addEditorBtn.className = "btn btn-sm add-button ref-add-btn";
+            addEditorBtn.innerHTML = `<i class="fa-solid fa-plus" aria-hidden="true"></i><span></span>`;
+            addEditorBtn.querySelector("span").textContent = window.WIZARD_I18N.addEditor || "Añadir editor";
+            addEditorBtn.onclick = () => {
+                const cardIdx = parseInt(card.getAttribute('data-index'), 10);
+                if (!this.csl[cardIdx]) this.csl[cardIdx] = {};
+                if (!Array.isArray(this.csl[cardIdx].editor)) this.csl[cardIdx].editor = [];
+                const nextIdx = editorsGroup.children.length;
+                const newObj = { family: "", given: "" };
+                this.csl[cardIdx].editor.push(newObj);
+                this.csl[cardIdx]._modified = true;
+                this.setDirty(true);
+                const newRow = createPersonRow("editor", "Editor", newObj, nextIdx);
+                editorsGroup.appendChild(newRow);
+                const firstInput = newRow.querySelector("input");
+                if (firstInput) firstInput.focus();
+            };
+
             const addFieldBtn = document.createElement("button");
             addFieldBtn.type = "button";
-            addFieldBtn.className = "btn add-button mt-2";
-            addFieldBtn.textContent = `⊕ ${window.WIZARD_I18N.addField}`;
+            addFieldBtn.className = "btn btn-sm add-button ref-add-btn";
+            addFieldBtn.innerHTML = `<i class="fa-solid fa-plus" aria-hidden="true"></i><span></span>`;
+            addFieldBtn.querySelector("span").textContent = window.WIZARD_I18N.addField || "Añadir campo";
             addFieldBtn.onclick = () => {
-                const newFieldRow = document.createElement("div");
-                newFieldRow.className = "form-row"; // Clase para el estilo    
+                const cardIdx = parseInt(card.getAttribute('data-index'), 10);
+                const currentItem = this.csl[cardIdx] || {};
                 const select = document.createElement("select");
+                select.className = "form-select form-select-sm";
                 select.name = "new-field-selector";
 
-                // Agregar todas las opciones del objeto al selector
                 let valuesCount = 0;
                 validFields.forEach(key => {
-                    if (item.hasOwnProperty(key)) return; // Omitir si ya existe
+                    if (Object.prototype.hasOwnProperty.call(currentItem, key)) return;
                     const option = document.createElement("option");
                     option.value = key;
                     option.textContent = key;
@@ -2481,68 +2193,72 @@ class Wizard {
                     alert(window.WIZARD_I18N.noFieldsToAdd);
                     return;
                 }
-                const index = parseInt(addFieldBtn.closest('.reference-card').getAttribute('data-index'));
-                select.setAttribute('data-old-value', select.value); // Guardar el valor actual como antiguo
-                this.csl[index][select.value] = ""; // Asegurarse de que el campo exista en el objeto csl
+
+                const newFieldRow = document.createElement("div");
+                newFieldRow.className = "form-row";
+
+                select.setAttribute('data-old-value', select.value);
+                if (!this.csl[cardIdx]) this.csl[cardIdx] = {};
+                this.csl[cardIdx][select.value] = "";
 
                 const input = document.createElement("input");
                 input.type = "text";
+                input.className = "form-control form-control-sm";
                 input.name = "new-field";
                 input.value = "";
-                input.onkeyup = () => {
-                    const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                    this.csl[index][select.value] = input.value; // Actualizar el atributo en el objeto csl
-                    this.csl[index]._modified = true;
+                input.addEventListener("input", () => {
+                    const idx = parseInt(card.getAttribute('data-index'), 10);
+                    this.csl[idx][select.value] = input.value;
+                    this.csl[idx]._modified = true;
                     this.setDirty(true);
-                    console.log(index, select.value, input.value);
-                }
+                });
 
-                // Botón de eliminar (basura)
                 const deleteBtn = document.createElement("button");
                 deleteBtn.type = "button";
-                deleteBtn.className = "btn delete ms-2";
-                deleteBtn.innerHTML = '🆇';
-                deleteBtn.onclick = () => newFieldRow.remove(); // Eliminar el campo
-
-                select.onchange = (e) => {
-                    //check selector old value
-                    const oldValue = select.getAttribute('data-old-value');
-                    if (oldValue) {
-                        // Si hay un valor anterior, lo borramos del objeto csl
-                        const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                        delete (this.csl[index][oldValue]);
+                deleteBtn.className = "btn btn-sm delete ref-row-del-btn";
+                deleteBtn.innerHTML = '<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+                deleteBtn.onclick = () => {
+                    const idx = parseInt(card.getAttribute('data-index'), 10);
+                    if (this.csl[idx]) {
+                        delete this.csl[idx][select.value];
+                        this.csl[idx]._modified = true;
+                        this.setDirty(true);
                     }
-                    select.setAttribute('data-old-value', select.value); // Guardar el nuevo valor como antiguo
-                    const index = parseInt(deleteBtn.closest('.reference-card').getAttribute('data-index'));
-                    this.csl[index][select.value] = input.value; // Actualizar el atributo en el objeto csl
-                    this.csl[index]._modified = true;
-                    this.setDirty(true);
-                    console.log(index, select.value, input.value);
+                    newFieldRow.remove();
+                };
 
-                }
+                select.onchange = () => {
+                    const idx = parseInt(card.getAttribute('data-index'), 10);
+                    const oldValue = select.getAttribute('data-old-value');
+                    if (oldValue && this.csl[idx]) {
+                        delete this.csl[idx][oldValue];
+                    }
+                    select.setAttribute('data-old-value', select.value);
+                    this.csl[idx][select.value] = input.value;
+                    this.csl[idx]._modified = true;
+                    this.setDirty(true);
+                };
+
                 newFieldRow.appendChild(select);
                 newFieldRow.appendChild(input);
                 newFieldRow.appendChild(deleteBtn);
-
-                // Insertar el nuevo campo justo antes del botón "Añadir campo"
-                form.insertBefore(newFieldRow, addFieldBtn);
+                fieldsGroup.appendChild(newFieldRow);
+                input.focus();
             };
 
-            // Añadir el botón para agregar campos
-            form.appendChild(addFieldBtn);
-            const cardNumber = document.createElement("p");
-            cardNumber.className = "card-number";
-            cardNumber.textContent = index + 1;
+            actionsBar.appendChild(addAuthorBtn);
+            actionsBar.appendChild(addEditorBtn);
+            actionsBar.appendChild(addFieldBtn);
 
-            // Agregar el header (título + dropdown) y formulario al cuerpo de la tarjeta
-            cardBody.appendChild(headerDiv);
-            cardBody.appendChild(cardNumber);
+            form.appendChild(authorsGroup);
+            form.appendChild(editorsGroup);
+            form.appendChild(fieldsGroup);
+            form.appendChild(actionsBar);
+
             cardBody.appendChild(form);
-
-            // Agregar la tarjeta al contenedor principal
+            card.appendChild(headerDiv);
             card.appendChild(cardBody);
 
-            // Agregar la tarjeta al contenedor principal
             container.appendChild(card);
         });
         return container;

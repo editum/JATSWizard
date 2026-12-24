@@ -11,7 +11,7 @@
 </head>
 
 <body>
-    <div class="container mt-3">
+    <div class="container start-container mt-3">
         {if $errorMsg}
             <div class="alert alert-danger" role="alert">
                 <strong>{translate key="plugins.generic.jatsWizard.start.conversionError"}</strong> <br/>
@@ -59,13 +59,14 @@
                     </div>
                     <fieldset id="automark-options">
                         <legend>{translate key="plugins.generic.jatsWizard.start.automarkOptions"}</legend>
-                        <div class="form-check">
-                            <label class="form-check-label" for="automark-citation-style">{translate key="plugins.generic.jatsWizard.start.citationStyle"} </label>
-                            <select class="form-select-input" id="automark-citation-style" name="automark-citation-style">
+                        <div class="mb-2 d-flex align-items-center gap-2 flex-wrap">
+                            <label class="form-label mb-0 small fw-semibold" for="automark-citation-style">{translate key="plugins.generic.jatsWizard.start.citationStyle"}</label>
+                            <select class="form-select form-select-sm" style="width:auto; min-width:140px;" id="automark-citation-style" name="automark-citation-style">
                                 <option value="apa">APA</option>
                                 <option value="ama">AMA</option>
                                 <option value="vancouver">Vancouver</option>
-                            </select> <a href="{$assetsUrl}/doc/#automark-style" target="_blank"><i class="fa-solid fa-circle-info gray"></i></a>
+                            </select>
+                            <a href="{$assetsUrl}/doc/#automark-style" target="_blank"><i class="fa-solid fa-circle-info gray"></i></a>
                         </div>
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" id="automark-set-figures-titles" name="automark-set-figures-titles" checked>
@@ -85,9 +86,9 @@
                     </fieldset>
                 </div>
             </fieldset>
-            <div class="d-flex justify-content-center my-4">
-                <button class="btn btn-primary btn-lg finish" id="start" {if !$hasCitations}disabled{/if}>{translate key="plugins.generic.jatsWizard.start.startBtn"}</button>
-                <a style="margin-left: 10px" class="btn" href="{$engineBaseUrl}&op=clean">{translate key="plugins.generic.jatsWizard.start.backBtn"}</a>
+            <div class="d-flex justify-content-center align-items-center gap-2 my-4">
+                <button class="btn btn-primary px-4 py-2 finish" id="start" {if !$hasCitations}disabled{/if}>{translate key="plugins.generic.jatsWizard.start.startBtn"}</button>
+                <a class="btn btn-outline-secondary px-3 py-2" href="{$engineBaseUrl}&op=clean">{translate key="plugins.generic.jatsWizard.start.backBtn"}</a>
             </div>
             <div class="alert alert-danger" role="alert" id="error-message" style="display:{if !$hasCitations}block{else}none{/if};">
 
