@@ -3,8 +3,10 @@
 if (function_exists('import')) {
 	import('classes.file.PublicFileManager');
 	import('plugins.generic.jatsWizard.classes.JatsAffiliations');
+	import('plugins.generic.jatsWizard.classes.JatsFrontMeta');
 } else {
 	require_once __DIR__ . '/JatsAffiliations.inc.php';
+	require_once __DIR__ . '/JatsFrontMeta.inc.php';
 }
 
 class JATSFront extends DOMDocument
@@ -114,7 +116,7 @@ class JATSFront extends DOMDocument
 		return 'es_ES';
 	}
 
-	public function ensureArticleAttributes($submission = null, $targetLocale = null)
+	public function ensureArticleAttributes($submission = null, $targetLocale = null, $articleType = null)
 	{
 		$this->article->setAttributeNS(
 			"http://www.w3.org/2000/xmlns/",
@@ -128,7 +130,14 @@ class JATSFront extends DOMDocument
 			$this->article->setAttribute('xml:lang', substr($effectiveLocale, 0, 2));
 		}
 
-		$this->article->setAttribute('article-type', 'research-article');
+		$resolvedArticleType = trim((string) $articleType);
+		if ($resolvedArticleType === '' && $this->article->hasAttribute('article-type')) {
+			$resolvedArticleType = trim((string) $this->article->getAttribute('article-type'));
+		}
+		if ($resolvedArticleType === '') {
+			$resolvedArticleType = 'research-article';
+		}
+		$this->article->setAttribute('article-type', $resolvedArticleType);
 
 		$this->article->removeAttribute('specific-use');
 		if ($this->specificUse && array_key_exists($this->specificUse, self::SPECIFIC_USES)) {
@@ -171,14 +180,105 @@ class JATSFront extends DOMDocument
 		return htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
 	}
 
-	public function setDocumentMeta(Request $request, Submission $submission, $fallbackAffiliations = null, $targetLocale = null)
+	/**
+	 * Devuelve las fechas del historial editorial calculadas desde OJS
+	 * (received, revised, accepted) para su reutilización en el formulario de metadatos.
+	 *
+	 * @param Submission $submission
+	 * @return array
+	 */
+	public function extractHistoryDates(Submission $submission)
+	{
+		$dateSubmitted = $submission->getDateSubmitted();
+		$dateAccepted = $this->getAcceptanceDate($submission);
+		$dateRevised = $this->getRevisionDate($submission, $dateAccepted);
+		return [
+			'received' => $dateSubmitted,
+			'revised' => $dateRevised,
+			'accepted' => $dateAccepted,
+		];
+	}
+
+	/**
+	 * Obtiene el valor para el locale preferido en un mapa multilingüe,
+	 * con fallback al locale del envío o al primer valor no vacío.
+	 *
+	 * @param array $map
+	 * @param string $preferredLocale
+	 * @param string|null $fallbackLocale
+	 * @return array [locale => string, value => string]
+	 */
+	private function pickLocalizedEntry(array $map, $preferredLocale, $fallbackLocale = null)
+	{
+		if (isset($map[$preferredLocale]) && trim((string) $map[$preferredLocale]) !== '') {
+			return ['locale' => $preferredLocale, 'value' => (string) $map[$preferredLocale]];
+		}
+		if ($fallbackLocale && isset($map[$fallbackLocale]) && trim((string) $map[$fallbackLocale]) !== '') {
+			return ['locale' => $fallbackLocale, 'value' => (string) $map[$fallbackLocale]];
+		}
+		foreach ($map as $loc => $val) {
+			if (trim((string) $val) !== '') {
+				return ['locale' => (string) $loc, 'value' => (string) $val];
+			}
+		}
+		return ['locale' => $preferredLocale, 'value' => ''];
+	}
+
+	/**
+	 * Añade uno o varios párrafos <p> dentro de un contenedor (<abstract> / <trans-abstract>).
+	 *
+	 * @param DOMElement $container
+	 * @param string $text
+	 */
+	private function appendAbstractParagraphs(DOMElement $container, $text)
+	{
+		$clean = JatsFrontMeta::cleanMultilineText($text);
+		if ($clean === '') {
+			$container->appendChild($this->createElement('p', ''));
+			return;
+		}
+		$parts = preg_split('/\n{2,}/', $clean);
+		$added = 0;
+		foreach ($parts as $part) {
+			$part = trim($part);
+			if ($part === '') {
+				continue;
+			}
+			$container->appendChild($this->createElement('p', $this->cleanOjsText($part, false)));
+			$added++;
+		}
+		if ($added === 0) {
+			$container->appendChild($this->createElement('p', ''));
+		}
+	}
+
+	public function setDocumentMeta(Request $request, Submission $submission, $fallbackAffiliations = null, $targetLocale = null, $fallbackFrontMeta = null)
 	{
 		$effectiveLocale = $this->resolveTargetLocale($submission, $targetLocale);
 		$effectiveLang = substr($effectiveLocale, 0, 2);
+		$submissionLocale = method_exists($submission, 'getLocale') ? (string) $submission->getLocale() : $effectiveLocale;
 
-		$this->ensureArticleAttributes($submission, $effectiveLocale);
 		$journal = $request->getJournal();
-		$site = $request->getSite();
+		$supportedLocales = [];
+		if ($journal && method_exists($journal, 'getSupportedSubmissionLocaleNames')) {
+			$supportedLocales = (array) $journal->getSupportedSubmissionLocaleNames();
+		}
+		if (empty($supportedLocales)) {
+			$supportedLocales[$effectiveLocale] = $effectiveLocale;
+		}
+		$localeKeys = array_keys($supportedLocales);
+
+		$historyDates = $this->extractHistoryDates($submission);
+		$ojsDefaults = JatsFrontMeta::extractFromOjs($request, $submission, $supportedLocales, $effectiveLocale, $historyDates);
+
+		$article = $submission->getCurrentPublication();
+		$savedFrontMeta = JatsFrontMeta::parse($article ? $article->getData('jatsFrontMeta') : null);
+		if ($savedFrontMeta === null && !empty($fallbackFrontMeta)) {
+			$savedFrontMeta = JatsFrontMeta::parse($fallbackFrontMeta);
+		}
+		$meta = JatsFrontMeta::resolve($savedFrontMeta, $ojsDefaults, $localeKeys);
+
+		$this->ensureArticleAttributes($submission, $effectiveLocale, $meta['articleType'] ?? 'research-article');
 
 		// Ensure <front> node exists and delete all previous children
 		if (!$this->front && $this->article) {
@@ -188,37 +288,33 @@ class JATSFront extends DOMDocument
 		while ($this->front->hasChildNodes()) {
 			$this->front->removeChild($this->front->firstChild);
 		}
+
+		// --- <journal-meta> ---
 		$journalMeta = $this->createElement("journal-meta");
 		$this->front->appendChild($journalMeta);
-		$journalId = $this->createElement("journal-id", $request->getRequestedJournalPath());
-		$journalId->setAttribute("journal-id-type", "publisher-id");
-		$journalMeta->appendChild($journalId);
+
+		if (($meta['journalId'] ?? '') !== '') {
+			$journalId = $this->createElement("journal-id", $this->cleanOjsText($meta['journalId']));
+			$journalId->setAttribute("journal-id-type", "publisher-id");
+			$journalMeta->appendChild($journalId);
+		}
 
 		$journaltitleGroup = $this->createElement("journal-title-group");
 		$journalMeta->appendChild($journaltitleGroup);
 
-		$journalDao = DAORegistry::getDAO('JournalDAO');
-		/** @var JournalDAO $journalDao */
-		$sectionDao = DAORegistry::getDAO('SectionDAO');
-		/** @var SectionDAO $sectionDao */
-		$journalName = trim((string) $journal->getName($effectiveLocale));
-		if ($journalName === '') {
-			$journalName = (string) $journal->getLocalizedName();
-		}
-		$journalAbbreviation = trim((string) $journal->getData("abbreviation", $effectiveLocale));
-		if ($journalAbbreviation === '') {
-			$journalAbbreviation = (string) $journal->getLocalizedData("abbreviation");
-		}
-
-		$journalTitle = $this->createElement("journal-title", $this->cleanOjsText($journalName));
+		$journalTitleMap = is_array($meta['journalTitle'] ?? null) ? $meta['journalTitle'] : [];
+		$primaryJournalTitle = $this->pickLocalizedEntry($journalTitleMap, $effectiveLocale, $submissionLocale);
+		$journalTitle = $this->createElement("journal-title", $this->cleanOjsText($primaryJournalTitle['value']));
 		$journalTitle->setAttribute('xml:lang', $effectiveLang);
 		$journaltitleGroup->appendChild($journalTitle);
 
-		foreach ((array) $journal->getName(null) as $locale => $name) {
-			if ($locale == $effectiveLocale)
+		foreach ($journalTitleMap as $locale => $name) {
+			if ($locale == $effectiveLocale) {
 				continue;
-			if (trim((string) $name) === '')
+			}
+			if (trim((string) $name) === '') {
 				continue;
+			}
 			$journaltranstitleGroup = $this->createElement("trans-title-group");
 			$journaltranstitleGroup->setAttribute("xml:lang", substr($locale, 0, 2));
 			$journaltitleGroup->appendChild($journaltranstitleGroup);
@@ -226,102 +322,81 @@ class JATSFront extends DOMDocument
 			$journaltranstitleGroup->appendChild($journaltransTitle);
 		}
 
-		$abbrevjournalTitle = $this->createElement("abbrev-journal-title", $this->cleanOjsText((string) $journalAbbreviation)); //Paco Gil: OK <abbrev-journal-title
+		$journalAbbrevMap = is_array($meta['journalAbbreviation'] ?? null) ? $meta['journalAbbreviation'] : [];
+		$primaryAbbrev = $this->pickLocalizedEntry($journalAbbrevMap, $effectiveLocale, $submissionLocale);
+		$abbrevjournalTitle = $this->createElement("abbrev-journal-title", $this->cleanOjsText($primaryAbbrev['value']));
 		$abbrevjournalTitle->setAttribute("abbrev-type", "publisher");
 		$journaltitleGroup->appendChild($abbrevjournalTitle);
 
-		if ($journal->getData('printIssn')) {
-			$journalMeta->appendChild($this->createElement("issn", $journal->getData('printIssn')))->setAttribute("pub-type", "ppub");
+		if (($meta['printIssn'] ?? '') !== '') {
+			$journalMeta->appendChild($this->createElement("issn", $this->cleanOjsText($meta['printIssn'])))->setAttribute("pub-type", "ppub");
 		}
-		if ($journal->getData('onlineIssn')) {
-			$journalMeta->appendChild($this->createElement("issn", $journal->getData('onlineIssn')))->setAttribute("pub-type", "epub");
+		if (($meta['onlineIssn'] ?? '') !== '') {
+			$journalMeta->appendChild($this->createElement("issn", $this->cleanOjsText($meta['onlineIssn'])))->setAttribute("pub-type", "epub");
 		}
 		$journalMeta->appendChild($this->createElement("publisher"))
-			->appendChild($this->createElement('publisher-name', $journal->getData('publisherInstitution')));
+			->appendChild($this->createElement('publisher-name', $this->cleanOjsText($meta['publisherName'] ?? '')));
 
-
-		// Append nodes according to Texture specifications
+		// --- <article-meta> ---
 		$articleMeta = $this->createElement("article-meta");
 		$this->front->appendChild($articleMeta);
 
-		$publication = $submission->getCurrentPublication();
-		if ($publication) {
-			$articleMeta->appendChild($this->createElement('article-id', $publication->getData('pub-id::doi')))
+		if (($meta['doi'] ?? '') !== '' || $article) {
+			$articleMeta->appendChild($this->createElement('article-id', $this->cleanOjsText($meta['doi'] ?? '')))
 				->setAttribute('pub-id-type', 'doi');
-
-			$categoryDao = DAORegistry::getDAO('CategoryDAO');
-			$categories = $categoryDao->getByPublicationId($publication->getId())->toArray();
-			if (count($categories)) {
-				//TODO: only support for one category
-				$articleCategories = $this->createElement('article-categories');
-				$articleMeta->appendChild($articleCategories);
-
-				$categoryTitle = trim((string) $categories[0]->getData('title', $effectiveLocale));
-				if ($categoryTitle === '') {
-					$categoryTitle = (string) $categories[0]->getLocalizedData('title');
-				}
-				$subjGroup = $this->createElement('subj-group');
-				$subjGroup->appendChild($this->createElement('subject', $this->cleanOjsText($categoryTitle)));
-				$subjGroup->setAttribute('subj-group-type', 'heading');
-				$articleCategories->appendChild($subjGroup);
-			} else {
-				$section = $sectionDao->getById($submission->getSectionId());
-				if ($section) {
-					$articleCategories = $this->createElement('article-categories');
-					$articleMeta->appendChild($articleCategories);
-
-					$sectionTitle = trim((string) $section->getTitle($effectiveLocale));
-					if ($sectionTitle === '') {
-						$sectionTitle = (string) $section->getLocalizedTitle();
-					}
-					$subjGroup = $this->createElement('subj-group');
-					$subjGroup->appendChild($this->createElement('subject', $this->cleanOjsText($sectionTitle)));
-					$subjGroup->setAttribute('subj-group-type', 'heading');
-					$articleCategories->appendChild($subjGroup);
-				}
-			}
 		}
 
-		$issueDao = DAORegistry::getDAO('IssueDAO');
-		/** @var IssueDAO $issueDao */
-		$oaiDao = DAORegistry::getDAO('OAIDAO');
-		$article = $submission->getCurrentPublication();
-		$issue = $issueDao->getById($article->getData('issueId'));
+		$subjectMap = is_array($meta['subject'] ?? null) ? $meta['subject'] : [];
+		$primarySubject = $this->pickLocalizedEntry($subjectMap, $effectiveLocale, $submissionLocale);
+		if ($primarySubject['value'] !== '') {
+			$articleCategories = $this->createElement('article-categories');
+			$articleMeta->appendChild($articleCategories);
+			$subjGroup = $this->createElement('subj-group');
+			$subjGroup->appendChild($this->createElement('subject', $this->cleanOjsText($primarySubject['value'])));
+			$subjGroup->setAttribute('subj-group-type', 'heading');
+			$articleCategories->appendChild($subjGroup);
+		}
+
+		// --- <title-group> ---
 		$titleGroup = $this->createElement("title-group");
 		$articleMeta->appendChild($titleGroup);
 
-		$mainTitle = trim((string) $submission->getTitle($effectiveLocale));
-		$mainSubtitle = trim((string) $submission->getSubtitle($effectiveLocale));
-		if ($mainTitle === '') {
-			$mainTitle = (string) $submission->getLocalizedTitle();
-			if ($mainSubtitle === '') {
-				$mainSubtitle = trim((string) $submission->getLocalizedSubtitle());
-			}
+		$titleMap = is_array($meta['title'] ?? null) ? $meta['title'] : [];
+		$subtitleMap = is_array($meta['subtitle'] ?? null) ? $meta['subtitle'] : [];
+		$primaryTitle = $this->pickLocalizedEntry($titleMap, $effectiveLocale, $submissionLocale);
+		$primarySubtitle = isset($subtitleMap[$primaryTitle['locale']]) ? trim((string) $subtitleMap[$primaryTitle['locale']]) : '';
+		if ($primarySubtitle === '' && isset($subtitleMap[$effectiveLocale])) {
+			$primarySubtitle = trim((string) $subtitleMap[$effectiveLocale]);
 		}
 
-		$articleTitle = $this->createElement("article-title", $this->cleanOjsText($mainTitle));
+		$articleTitle = $this->createElement("article-title", $this->cleanOjsText($primaryTitle['value']));
 		$titleGroup->appendChild($articleTitle);
 
-		if ($mainSubtitle !== '') {
-			$subtitle = $this->createElement("subtitle", $this->cleanOjsText($mainSubtitle));
+		if ($primarySubtitle !== '') {
+			$subtitle = $this->createElement("subtitle", $this->cleanOjsText($primarySubtitle));
 			$titleGroup->appendChild($subtitle);
 		}
-		foreach ((array) $submission->getTitle(null) as $locale => $title) {
-			if ($locale == $effectiveLocale)
+
+		foreach ($titleMap as $locale => $titleVal) {
+			if ($locale == $effectiveLocale) {
 				continue;
-			if (trim((string) $title) === '')
+			}
+			if (trim((string) $titleVal) === '') {
 				continue;
+			}
 			$transtitleGroup = $this->createElement("trans-title-group");
 			$transtitleGroup->setAttribute("xml:lang", substr($locale, 0, 2));
 			$titleGroup->appendChild($transtitleGroup);
-			$transTitle = $this->createElement('trans-title', $this->cleanOjsText($title));
+			$transTitle = $this->createElement('trans-title', $this->cleanOjsText($titleVal));
 			$transtitleGroup->appendChild($transTitle);
-			if (!empty($subtitle = $submission->getSubtitle($locale))) {
-				$transSubtitle = $this->createElement('trans-subtitle', $this->cleanOjsText($subtitle));
+			$subVal = isset($subtitleMap[$locale]) ? trim((string) $subtitleMap[$locale]) : '';
+			if ($subVal !== '') {
+				$transSubtitle = $this->createElement('trans-subtitle', $this->cleanOjsText($subVal));
 				$transtitleGroup->appendChild($transSubtitle);
 			}
 		}
 
+		// --- Contributors & affiliations ---
 		if (!empty($submission->getAuthors())) {
 			$savedAffiliations = JatsAffiliations::parse($article ? $article->getData('jatsAffiliations') : null);
 			if ($savedAffiliations === null && !empty($fallbackAffiliations)) {
@@ -336,104 +411,89 @@ class JATSFront extends DOMDocument
 			);
 		}
 
-		if ($submission->getDatePublished()) {
-			$datePublished = $this->createElement("date");
-			$datePublished->setAttribute("data-type", "published");
-			$dpf = new DateTime($submission->getDatePublished());
-			$datePublished->setAttribute("iso-8601-date", $dpf->format("Y-m-d"));
-			$pubDate = $this->createElement('pub-date');
-			$pubDate->setAttribute('publication-format', 'electronic');
-			$pubDate->setAttribute('date-type', 'pub');
-			$articleMeta->appendChild($pubDate);
-			$day = $this->createElement('day', $dpf->format("d"));
-			$pubDate->appendChild($day);
-			$month = $this->createElement('month', $dpf->format("m"));
-			$pubDate->appendChild($month);
-			$year = $this->createElement('year', $dpf->format("Y"));
-			$pubDate->appendChild($year);
-		}
-		if (!empty($issue)) {
-			$issueYearValue = $issue->getYear();
-			if (empty($issueYearValue) && $issue->getDatePublished()) {
-				try {
-					$issueYearValue = (new DateTime($issue->getDatePublished()))->format('Y');
-				} catch (Exception $e) {
-					$issueYearValue = null;
-				}
+		// --- Publication date ---
+		if (($meta['datePublished'] ?? '') !== '') {
+			try {
+				$dpf = new DateTime($meta['datePublished']);
+				$pubDate = $this->createElement('pub-date');
+				$pubDate->setAttribute('publication-format', 'electronic');
+				$pubDate->setAttribute('date-type', 'pub');
+				$articleMeta->appendChild($pubDate);
+				$pubDate->appendChild($this->createElement('day', $dpf->format("d")));
+				$pubDate->appendChild($this->createElement('month', $dpf->format("m")));
+				$pubDate->appendChild($this->createElement('year', $dpf->format("Y")));
+			} catch (Exception $e) {
+				// Fecha no válida, se omite
 			}
-			if (!empty($issueYearValue)) {
-				$issuePubDate = $this->createElement('pub-date');
-				$issuePubDate->setAttribute('publication-format', 'electronic');
-				$issuePubDate->setAttribute('date-type', 'collection');
-				$articleMeta->appendChild($issuePubDate);
-				$issueYear = $this->createElement('year', (string) $issueYearValue);
-				$issuePubDate->appendChild($issueYear);
-			}
-
-			$volume = $this->createElement("volume", $issue->getVolume());
-			$articleMeta->appendChild($volume);
-
-			$issueElement = $this->createElement("issue", $issue->getNumber());
-			$articleMeta->appendChild($issueElement);
 		}
-		$elocationId = trim((string) $article->getData('elocationId'));
+
+		// --- Issue collection year, volume & issue ---
+		if (($meta['issueYear'] ?? '') !== '') {
+			$issuePubDate = $this->createElement('pub-date');
+			$issuePubDate->setAttribute('publication-format', 'electronic');
+			$issuePubDate->setAttribute('date-type', 'collection');
+			$articleMeta->appendChild($issuePubDate);
+			$issuePubDate->appendChild($this->createElement('year', $this->cleanOjsText($meta['issueYear'])));
+		}
+		if (($meta['volume'] ?? '') !== '') {
+			$articleMeta->appendChild($this->createElement("volume", $this->cleanOjsText($meta['volume'])));
+		}
+		if (($meta['issue'] ?? '') !== '') {
+			$articleMeta->appendChild($this->createElement("issue", $this->cleanOjsText($meta['issue'])));
+		}
+
+		// --- Pagination / e-location ---
+		$elocationId = trim((string) ($meta['elocationId'] ?? ''));
 		if ($elocationId !== '') {
-			$elocation = $this->createElement("elocation-id", $this->cleanOjsText($elocationId));
-			$articleMeta->appendChild($elocation);
+			$articleMeta->appendChild($this->createElement("elocation-id", $this->cleanOjsText($elocationId)));
 		} else {
-			$firstPage = ($article->getStartingPage() == $article->getEndingPage()) ? 1 : $article->getStartingPage();
-			$fpage = $this->createElement("fpage", $firstPage);
-			$articleMeta->appendChild($fpage);
-			$lpage = $this->createElement("lpage", $article->getEndingPage());
-			$articleMeta->appendChild($lpage);
+			$fpageVal = trim((string) ($meta['fpage'] ?? ''));
+			$lpageVal = trim((string) ($meta['lpage'] ?? ''));
+			if ($fpageVal !== '' || $lpageVal !== '') {
+				$articleMeta->appendChild($this->createElement("fpage", $this->cleanOjsText($fpageVal)));
+				$articleMeta->appendChild($this->createElement("lpage", $this->cleanOjsText($lpageVal)));
+			}
 		}
 
-		$dateSubmitted = $submission->getDateSubmitted();
-		$dateAccepted = $this->getAcceptanceDate($submission);
-		$dateRevised = $this->getRevisionDate($submission, $dateAccepted);
-
+		// --- Editorial history ---
 		$history = $this->createElement("history");
 		$hasHistoryDates = false;
-		if ($this->appendHistoryDate($history, "received", $dateSubmitted)) {
+		if ($this->appendHistoryDate($history, "received", $meta['dateReceived'] ?? '')) {
 			$hasHistoryDates = true;
 		}
-		if ($this->appendHistoryDate($history, "rev-recd", $dateRevised)) {
+		if ($this->appendHistoryDate($history, "rev-recd", $meta['dateRevised'] ?? '')) {
 			$hasHistoryDates = true;
 		}
-		if ($this->appendHistoryDate($history, "accepted", $dateAccepted)) {
+		if ($this->appendHistoryDate($history, "accepted", $meta['dateAccepted'] ?? '')) {
 			$hasHistoryDates = true;
 		}
 		if ($hasHistoryDates) {
 			$articleMeta->appendChild($history);
 		}
 
+		// --- Permissions / license ---
+		$licenseUrl = trim((string) ($meta['licenseUrl'] ?? ''));
+		if ($licenseUrl === '') {
+			$licenseUrl = 'https://creativecommons.org/licenses/by/4.0/';
+		}
+		$licenseTextMap = is_array($meta['licenseText'] ?? null) ? $meta['licenseText'] : [];
+		$primaryLicenseText = $this->pickLocalizedEntry($licenseTextMap, $effectiveLocale, $submissionLocale);
+		$resolvedLicenseText = $primaryLicenseText['value'] !== ''
+			? $primaryLicenseText['value']
+			: JatsFrontMeta::getDefaultLicenseText($effectiveLocale);
+
 		$permissions = $this->createElement("permissions");
 		$articleMeta->appendChild($permissions);
 		$license = $this->createElement("license");
 		$license->setAttribute("license-type", "open-access");
-		$license->setAttribute("xlink:href", "https://creativecommons.org/licenses/by/4.0/");
+		$license->setAttribute("xlink:href", $licenseUrl);
 		$license->setAttribute("xml:lang", $effectiveLang);
 		$permissions->appendChild($license);
-		$licenseText = ($effectiveLang === 'en')
-			? "This is an open-access article distributed under the terms of the Creative Commons Attribution License."
-			: "Este es un artículo publicado en acceso abierto bajo una licencia Creative Commons";
-		$licensep = $this->createElement("license-p", $licenseText);
-		$license->appendChild($licensep);
+		$license->appendChild($this->createElement("license-p", $this->cleanOjsText($resolvedLicenseText)));
 
-
-		if ($issue) {
-			$coverImage = $issue->getCoverImage($effectiveLocale);
-			if (empty($coverImage)) {
-				// fallback a cualquier idioma disponible
-				$coverImage = $issue->getCoverImage($journal->getPrimaryLocale());
-			}
-		}
-
-		if (!empty($coverImage)) {
-			$publicFileManager = new PublicFileManager();
-			$issueCoverUrl = $request->getBaseUrl() . '/' . $publicFileManager->getContextFilesPath($issue->getJournalId())
-				. '/' . $coverImage;
-
+		// --- Issue cover ---
+		$issueCoverUrl = trim((string) ($meta['issueCoverUrl'] ?? ''));
+		if ($issueCoverUrl !== '') {
 			$selfUri = $this->createElement("self-uri");
 			$selfUri->setAttribute("xlink:href", $issueCoverUrl);
 			$selfUri->setAttribute("content-type", "image");
@@ -441,60 +501,67 @@ class JATSFront extends DOMDocument
 			$articleMeta->appendChild($selfUri);
 		}
 
-		$mainAbstract = trim((string) $submission->getAbstract($effectiveLocale));
-		if ($mainAbstract === '' && $effectiveLocale !== $submission->getLocale()) {
-			$mainAbstract = (string) $submission->getAbstract($submission->getLocale());
-		}
+		// --- Abstracts ---
+		$abstractMap = is_array($meta['abstract'] ?? null) ? $meta['abstract'] : [];
+		$primaryAbstract = $this->pickLocalizedEntry($abstractMap, $effectiveLocale, $submissionLocale);
 		$abstract = $this->createElement("abstract");
 		$articleMeta->appendChild($abstract);
-		$p = $this->createElement('p', $this->cleanOjsText($mainAbstract));
-		$abstract->appendChild($p);
+		$this->appendAbstractParagraphs($abstract, $primaryAbstract['value']);
 
-
-		foreach ((array) $submission->getAbstract(null) as $locale => $abstractText) {
-			if ($locale == $effectiveLocale)
+		foreach ($abstractMap as $locale => $abstractText) {
+			if ($locale == $effectiveLocale) {
 				continue;
-			if (trim((string) $abstractText) === '')
+			}
+			if (trim((string) $abstractText) === '') {
 				continue;
+			}
 			$transAbstract = $this->createElement("trans-abstract");
 			$transAbstract->setAttribute("xml:lang", substr($locale, 0, 2));
-			$p = $this->createElement('p', $this->cleanOjsText($abstractText));
-			$transAbstract->appendChild($p);
+			$this->appendAbstractParagraphs($transAbstract, $abstractText);
 			$articleMeta->appendChild($transAbstract);
 		}
 
-
-		foreach ($article->getData('keywords') as $locale => $keywords) {
-			if (empty($keywords))
+		// --- Keywords ---
+		$keywordsMap = is_array($meta['keywords'] ?? null) ? $meta['keywords'] : [];
+		foreach ($keywordsMap as $locale => $keywords) {
+			if (empty($keywords) || !is_array($keywords)) {
 				continue;
+			}
 			$keywordGroup = $this->createElement('kwd-group');
 			$keywordGroup->setAttribute("xml:lang", substr($locale, 0, 2));
 			$keywordGroup->setAttribute("kwd-group-type", 'author-keywords');
 			$articleMeta->appendChild($keywordGroup);
 			foreach ($keywords as $keywordStr) {
-				$keywordElem = $this->createElement('kwd', $this->cleanOjsText($keywordStr));
-				$keywordGroup->appendChild($keywordElem);
+				$cleanKw = trim((string) $keywordStr);
+				if ($cleanKw === '') {
+					continue;
+				}
+				$keywordGroup->appendChild($this->createElement('kwd', $this->cleanOjsText($cleanKw)));
 			}
 		}
-		$startPageNum = intval($article->getStartingPage());
-		$endPageNum = intval($article->getEndingPage());
-		if ($endPageNum > 0) {
-			if ($startPageNum > 1 && $endPageNum > $startPageNum) {
-				$articlePageCount = ($endPageNum - $startPageNum) + 1;
+
+		// --- Page count ---
+		$pageCountNum = intval($meta['pageCount'] ?? 0);
+		if ($pageCountNum <= 0) {
+			$startPageNum = intval($meta['fpage'] ?? 0);
+			$endPageNum = intval($meta['lpage'] ?? 0);
+			if ($endPageNum > 0) {
+				if ($startPageNum > 1 && $endPageNum > $startPageNum) {
+					$pageCountNum = ($endPageNum - $startPageNum) + 1;
+				} else {
+					$pageCountNum = $endPageNum;
+				}
 			} else {
-				$articlePageCount = $endPageNum;
+				$pageCountNum = $startPageNum;
 			}
-		} else {
-			$articlePageCount = $startPageNum;
 		}
-		if ($articlePageCount > 0) {
+		if ($pageCountNum > 0) {
 			$counts = $this->createElement("counts");
 			$articleMeta->appendChild($counts);
 			$pageCount = $this->createElement("page-count");
-			$pageCount->setAttribute("count", $articlePageCount);
+			$pageCount->setAttribute("count", $pageCountNum);
 			$counts->appendChild($pageCount);
 		}
-
 	}
 
 	/**

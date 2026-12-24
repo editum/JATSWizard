@@ -1,6 +1,7 @@
 <?php
 import('plugins.generic.jatsWizard.classes.JATSFront');
 import('plugins.generic.jatsWizard.classes.JatsAffiliations');
+import('plugins.generic.jatsWizard.classes.JatsFrontMeta');
 import('plugins.generic.jatsWizard.classes.PipelineApiClient');
 /**
  * WizardEngine
@@ -372,13 +373,14 @@ class WizardEngine
     {
         $workdir = $_SESSION['jatsWizardStates'][$this->wizardToken]['workdir'];
 
-        // Extraer metadatos JATS front del submission (con respaldo en marked_data si OJS aún no tiene jatsAffiliations)
+        // Extraer metadatos JATS front del submission (con respaldo en marked_data si OJS aún no tiene jatsAffiliations/jatsFrontMeta)
         $jatsFront = new JATSFront($this->getMarkedData('specific-use'));
         $jatsFront->setDocumentMeta(
             $this->request,
             $this->submission,
             $this->getMarkedData('jatsAffiliations'),
-            $this->getArticleLocale()
+            $this->getArticleLocale(),
+            $this->getMarkedData('jatsFrontMeta')
         );
         if ($return) {
             return $jatsFront->saveXML();
@@ -407,12 +409,216 @@ class WizardEngine
                     $this->request,
                     $this->submission,
                     $this->getMarkedData('jatsAffiliations'),
-                    $this->getArticleLocale()
+                    $this->getArticleLocale(),
+                    $this->getMarkedData('jatsFrontMeta')
                 );
                 $jats->save($articleXmlPath);
                 $this->clearPublications();
             }
         }
+    }
+
+    /**
+     * Devuelve los metadatos del <front> (revista, artículo, títulos, resumen, keywords,
+     * número/paginación, historial editorial, licencia y portada) para el paso
+     * "Portada y Metadatos" del asistente.
+     *
+     * @param bool $forceOjs Si es true, ignora los valores guardados y extrae frescos desde OJS
+     * @return array
+     */
+    public function getFrontMetaPayload($forceOjs = false)
+    {
+        $supportedLocales = $this->getSupportedLocales();
+        $articleLocale = $this->getArticleLocale();
+        $localeKeys = array_keys($supportedLocales);
+
+        $publication = $this->submission ? $this->submission->getCurrentPublication() : null;
+        $jatsHelper = new JATSFront($this->getMarkedData('specific-use'));
+        $historyDates = $this->submission ? $jatsHelper->extractHistoryDates($this->submission) : [];
+        $ojsDefaults = JatsFrontMeta::extractFromOjs(
+            $this->request,
+            $this->submission,
+            $supportedLocales,
+            $articleLocale,
+            $historyDates
+        );
+
+        $saved = null;
+        $source = 'ojs_live';
+        if (!$forceOjs) {
+            $savedRaw = $publication ? $publication->getData('jatsFrontMeta') : null;
+            $saved = JatsFrontMeta::parse($savedRaw);
+            if ($saved !== null) {
+                $source = 'ojs_publication';
+            } else {
+                $markedFallback = JatsFrontMeta::parse($this->getMarkedData('jatsFrontMeta'));
+                if ($markedFallback !== null) {
+                    $saved = $markedFallback;
+                    $source = 'marked_data';
+                }
+            }
+        }
+
+        $resolved = JatsFrontMeta::resolve($saved, $ojsDefaults, $localeKeys);
+
+        return [
+            'source' => $source,
+            'articleLocale' => $articleLocale,
+            'submissionLocale' => $this->submission ? (string) $this->submission->getLocale() : $articleLocale,
+            'supportedLocales' => $supportedLocales,
+            'articleTypes' => JatsFrontMeta::getArticleTypeOptions(),
+            'data' => $resolved,
+        ];
+    }
+
+    /**
+     * Guarda los metadatos de portada y front en la Publication de OJS (jatsFrontMeta)
+     * y en marked_data.json, regenera <front> en article.xml y, opcionalmente,
+     * sincroniza los campos nativos del artículo en la Publication de OJS.
+     *
+     * @param array $payload
+     * @param bool $syncToOjs
+     * @param string|null $articleLocale
+     * @return array
+     */
+    public function saveFrontMeta(array $payload, $syncToOjs = false, $articleLocale = null)
+    {
+        if (!$this->submission) {
+            throw new Exception('No submission loaded.');
+        }
+
+        $publication = $this->submission->getCurrentPublication();
+        if (!$publication) {
+            throw new Exception('No current publication found.');
+        }
+
+        $supportedLocales = $this->getSupportedLocales();
+        $localeKeys = array_keys($supportedLocales);
+
+        if ($articleLocale !== null && trim((string) $articleLocale) !== '') {
+            $locTrim = trim((string) $articleLocale);
+            if (empty($supportedLocales) || array_key_exists($locTrim, $supportedLocales)) {
+                $this->updateMarkedData(['articleLocale' => $locTrim]);
+            }
+        }
+
+        $normalized = JatsFrontMeta::normalize($payload, $localeKeys);
+        $encoded = JatsFrontMeta::encode($normalized, $localeKeys);
+
+        $publicationParams = ['jatsFrontMeta' => $encoded];
+        $syncedFields = [];
+
+        if ($syncToOjs) {
+            $schemaService = Services::get('schema');
+            $pubSchema = $schemaService ? $schemaService->get(SCHEMA_PUBLICATION) : null;
+            $schemaProps = ($pubSchema && isset($pubSchema->properties)) ? $pubSchema->properties : null;
+
+            // Título multilingüe
+            if (!$schemaProps || isset($schemaProps->title)) {
+                $existingTitle = is_array($publication->getData('title')) ? $publication->getData('title') : [];
+                $mergedTitle = $existingTitle;
+                foreach ($localeKeys as $loc) {
+                    $mergedTitle[$loc] = isset($normalized['title'][$loc]) ? $normalized['title'][$loc] : '';
+                }
+                $publicationParams['title'] = $mergedTitle;
+                $syncedFields[] = 'title';
+            }
+
+            // Subtítulo multilingüe
+            if (!$schemaProps || isset($schemaProps->subtitle)) {
+                $existingSubtitle = is_array($publication->getData('subtitle')) ? $publication->getData('subtitle') : [];
+                $mergedSubtitle = $existingSubtitle;
+                foreach ($localeKeys as $loc) {
+                    $mergedSubtitle[$loc] = isset($normalized['subtitle'][$loc]) ? $normalized['subtitle'][$loc] : '';
+                }
+                $publicationParams['subtitle'] = $mergedSubtitle;
+                $syncedFields[] = 'subtitle';
+            }
+
+            // Resumen multilingüe (convertido a <p>...</p> para OJS)
+            if (!$schemaProps || isset($schemaProps->abstract)) {
+                $existingAbstract = is_array($publication->getData('abstract')) ? $publication->getData('abstract') : [];
+                $mergedAbstract = $existingAbstract;
+                foreach ($localeKeys as $loc) {
+                    $plain = isset($normalized['abstract'][$loc]) ? $normalized['abstract'][$loc] : '';
+                    $mergedAbstract[$loc] = JatsFrontMeta::plainTextToOjsHtml($plain);
+                }
+                $publicationParams['abstract'] = $mergedAbstract;
+                $syncedFields[] = 'abstract';
+            }
+
+            // Palabras clave multilingües
+            if (!$schemaProps || isset($schemaProps->keywords)) {
+                $existingKeywords = is_array($publication->getData('keywords')) ? $publication->getData('keywords') : [];
+                $mergedKeywords = $existingKeywords;
+                foreach ($localeKeys as $loc) {
+                    $mergedKeywords[$loc] = (isset($normalized['keywords'][$loc]) && is_array($normalized['keywords'][$loc]))
+                        ? array_values($normalized['keywords'][$loc])
+                        : [];
+                }
+                $publicationParams['keywords'] = $mergedKeywords;
+                $syncedFields[] = 'keywords';
+            }
+
+            // DOI (solo si el esquema de publicación expone pub-id::doi)
+            if ($schemaProps && isset($schemaProps->{'pub-id::doi'})) {
+                $publicationParams['pub-id::doi'] = $normalized['doi'] !== '' ? $normalized['doi'] : null;
+                $syncedFields[] = 'doi';
+            }
+
+            // e-location ID
+            if (!$schemaProps || isset($schemaProps->elocationId)) {
+                $publicationParams['elocationId'] = $normalized['elocationId'] !== '' ? $normalized['elocationId'] : null;
+                $syncedFields[] = 'elocationId';
+            }
+
+            // Páginas (fpage-lpage)
+            if (!$schemaProps || isset($schemaProps->pages)) {
+                $fpage = trim((string) ($normalized['fpage'] ?? ''));
+                $lpage = trim((string) ($normalized['lpage'] ?? ''));
+                if ($fpage !== '' && $lpage !== '') {
+                    $pagesStr = ($fpage === $lpage) ? $fpage : ($fpage . '-' . $lpage);
+                } elseif ($fpage !== '') {
+                    $pagesStr = $fpage;
+                } elseif ($lpage !== '') {
+                    $pagesStr = $lpage;
+                } else {
+                    $pagesStr = null;
+                }
+                $publicationParams['pages'] = $pagesStr;
+                $syncedFields[] = 'pages';
+            }
+
+            // Fecha de publicación
+            if (!$schemaProps || isset($schemaProps->datePublished)) {
+                $publicationParams['datePublished'] = $normalized['datePublished'] !== '' ? $normalized['datePublished'] : null;
+                $syncedFields[] = 'datePublished';
+            }
+
+            // URL de licencia
+            if (!$schemaProps || isset($schemaProps->licenseUrl)) {
+                $publicationParams['licenseUrl'] = $normalized['licenseUrl'] !== '' ? $normalized['licenseUrl'] : null;
+                $syncedFields[] = 'licenseUrl';
+            }
+        }
+
+        $publicationService = Services::get('publication');
+        $publication = $publicationService->edit($publication, $publicationParams, $this->request);
+
+        // Respaldo portable dentro del workdir / .mark.zip
+        $this->updateMarkedData(['jatsFrontMeta' => $normalized]);
+
+        // Recargar submission con los cambios persistidos y regenerar <front>
+        $this->submission = Services::get('submission')->get($this->submission->getId());
+        $this->refreshFront();
+
+        return [
+            'status' => 'ok',
+            'syncedToOjs' => (bool) $syncToOjs,
+            'syncedFields' => $syncedFields,
+            'articleLocale' => $this->getArticleLocale(),
+            'payload' => $this->getFrontMetaPayload(false),
+        ];
     }
 
     /**
@@ -649,6 +855,16 @@ class WizardEngine
             'tocShowSection',
             'tocMarkAppendix',
             'tocUnmarkAppendix',
+            'frontMetaSaveSuccess',
+            'frontMetaSaveError',
+            'frontMetaSyncOjsConfirm',
+            'frontMetaSyncOjsSuccess',
+            'frontMetaReloadOjsConfirm',
+            'frontMetaReloadOjsSuccess',
+            'frontMetaLangProgress',
+            'frontMetaKeywordsHint',
+            'frontMetaFieldLanguage',
+            'frontMetaCoverPreview',
         ];
         $wizardI18n = [];
         foreach ($wizardI18nKeys as $i18nKey) {

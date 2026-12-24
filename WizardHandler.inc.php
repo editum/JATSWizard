@@ -153,6 +153,25 @@ class WizardHandler extends Handler
                 //header("Content-Type: application/xml; charset=UTF-8");
                 echo $this->engine->generateFromXml(true);
                 return;
+            case 'front_meta':
+                header('Content-Type: application/json; charset=UTF-8');
+                $reloadOjs = !empty($request->getUserVar('reloadOjs'));
+                echo json_encode($this->engine->getFrontMetaPayload($reloadOjs), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+                return;
+            case 'save_front_meta':
+                header('Content-Type: application/json; charset=UTF-8');
+                $rawPayload = $request->getUserVar('frontMeta');
+                $decoded = is_string($rawPayload) ? json_decode($rawPayload, true) : $rawPayload;
+                if (!is_array($decoded)) {
+                    http_response_code(400);
+                    echo json_encode(['status' => 'error', 'message' => 'Invalid front metadata payload']);
+                    return;
+                }
+                $syncOjs = !empty($request->getUserVar('syncOjs'));
+                $articleLocale = $request->getUserVar('articleLocale');
+                $result = $this->engine->saveFrontMeta($decoded, $syncOjs, $articleLocale);
+                echo json_encode($result, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+                return;
             case 'affiliations':
                 header('Content-Type: application/json; charset=UTF-8');
                 echo json_encode($this->engine->getAffiliationsPayload(), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
@@ -548,6 +567,7 @@ class WizardHandler extends Handler
         $specificUse = null;
         $articleLocale = null;
         $fallbackAffiliations = null;
+        $fallbackFrontMeta = null;
         $markedDataPath = $basedir . '/src/marked_data.json';
         if (file_exists($markedDataPath)) {
             $markedData = json_decode(file_get_contents($markedDataPath), true);
@@ -561,13 +581,16 @@ class WizardHandler extends Handler
                 if (!empty($markedData['jatsAffiliations'])) {
                     $fallbackAffiliations = $markedData['jatsAffiliations'];
                 }
+                if (!empty($markedData['jatsFrontMeta'])) {
+                    $fallbackFrontMeta = $markedData['jatsFrontMeta'];
+                }
             }
         }
 
         // Regenerar el <front> y atributos de <article> con los metadatos actuales de OJS
         $jats = new JATSFront($specificUse, $articleXmlPath);
         if ($jats->article) {
-            $jats->setDocumentMeta($request, $submission, $fallbackAffiliations, $articleLocale);
+            $jats->setDocumentMeta($request, $submission, $fallbackAffiliations, $articleLocale, $fallbackFrontMeta);
             $jats->save($articleXmlPath);
         }
 

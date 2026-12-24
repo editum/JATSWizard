@@ -45,6 +45,11 @@ class Wizard {
         this._updateSteps();
         this.selectedSections = '';
         this.dirty = false;
+        this.frontMetaDirty = false;
+        this.frontMetaState = null;
+        this.frontMetaSupportedLocales = {};
+        this.frontMetaArticleLocale = '';
+        this.frontMetaFieldLocales = {};
         this.affiliationsDirty = false;
         this.affiliationsState = null;
         this.affiliationsAuthors = [];
@@ -296,6 +301,7 @@ class Wizard {
     async loadDocuments() {
         this.xml = await $.ajax({ url: this.engineUrl + "&op=xml", method: 'GET' });
         await this.refreshDocument();
+        await this.loadFrontMeta();
         await this.loadAffiliations();
         this.index = this._extractIndexFromJATS();
         this.wizard.querySelector('#tableOfContents').innerHTML = '';
@@ -390,13 +396,16 @@ class Wizard {
             if (index < this.currentStep) {
                 step.classList.add("completed");
                 step.classList.remove("active");
+                step.removeAttribute("aria-current");
                 circle.innerHTML = '<i class="fa-solid fa-check"></i>';
             } else if (index === this.currentStep) {
                 step.classList.add("active");
                 step.classList.remove("completed");
+                step.setAttribute("aria-current", "step");
                 circle.textContent = index + 1;
             } else {
                 step.classList.remove("completed", "active");
+                step.removeAttribute("aria-current");
                 circle.textContent = index + 1;
             }
         });
@@ -668,10 +677,16 @@ class Wizard {
         container.normalize();
     }
     isDirty() {
-        return Boolean(this.dirty || this.affiliationsDirty);
+        return Boolean(this.dirty || this.affiliationsDirty || this.frontMetaDirty);
     }
 
     async flushPendingChanges() {
+        if (this.frontMetaDirty) {
+            const savedFront = await this.saveFrontMeta(false);
+            if (!savedFront) {
+                return false;
+            }
+        }
         if (this.affiliationsDirty) {
             const saved = await this.saveAffiliations(false);
             if (!saved) {
@@ -686,7 +701,9 @@ class Wizard {
 
     async init() {
         this.setDirty(false);
+        this.setFrontMetaDirty(false);
         this.setAffiliationsDirty(false);
+        this._initFrontMetaListeners();
         this._initAffiliationsListeners();
         $('.header-step').click(async (event) => {
             const targetIndex = parseInt(event.currentTarget.dataset.index, 10);
@@ -719,6 +736,9 @@ class Wizard {
             }
         });
         $('#update-doc-form input').change(async () => {
+            if (this.frontMetaDirty) {
+                await this.saveFrontMeta(false);
+            }
             if (this.affiliationsDirty) {
                 await this.saveAffiliations(false);
             }
@@ -1012,6 +1032,10 @@ class Wizard {
     }
     setDirty(dirty) {
         this.dirty = Boolean(dirty);
+        this._syncDirtyUI();
+    }
+    setFrontMetaDirty(dirty) {
+        this.frontMetaDirty = Boolean(dirty);
         this._syncDirtyUI();
     }
     setAffiliationsDirty(dirty) {
@@ -2753,30 +2777,6 @@ class Wizard {
             }
             await this.saveAffiliations(true);
         });
-
-        $('#article-locale-select').off('change').on('change', async (event) => {
-            const newLocale = $(event.currentTarget).val();
-            if (!newLocale) return;
-            showLoadingMask('Actualizando idioma del documento...');
-            try {
-                await $.ajax({
-                    url: this.engineUrl + '&op=set_locale',
-                    method: 'POST',
-                    dataType: 'json',
-                    data: { locale: newLocale }
-                });
-                this.xml = await $.ajax({ url: this.engineUrl + '&op=xml', method: 'GET' });
-                hideLoadingMask();
-                this._showAffiliationsFeedback('success', window.WIZARD_I18N.articleLocaleUpdated || 'Idioma del documento actualizado.');
-            } catch (error) {
-                hideLoadingMask();
-                let msg = error.message || error.statusText || 'Error desconocido.';
-                if (error.responseJSON && error.responseJSON.message) {
-                    msg = error.responseJSON.message;
-                }
-                this._showAffiliationsFeedback('danger', (window.WIZARD_I18N.articleLocaleError || 'Error al actualizar el idioma') + ': ' + msg);
-            }
-        });
     }
 
     async loadAffiliations() {
@@ -3290,6 +3290,479 @@ class Wizard {
                 .slice()
                 .sort((a, b) => (orderIndex[a] ?? 9999) - (orderIndex[b] ?? 9999));
         });
+    }
+
+    /* ============================================================
+     *  PASO 1: PORTADA Y METADATOS (FRONT MULTILINGÜE)
+     * ============================================================ */
+
+    _showFrontMetaFeedback(type, message) {
+        const box = $('#front-meta-feedback');
+        if (!box.length) return;
+        box.removeClass('alert-success alert-danger alert-warning alert-info')
+            .addClass('alert-' + type)
+            .text(message)
+            .stop(true, true)
+            .fadeIn(150);
+        clearTimeout(this._frontMetaFeedbackTimer);
+        this._frontMetaFeedbackTimer = setTimeout(() => {
+            box.fadeOut(300);
+        }, 5000);
+    }
+
+    _initFrontMetaListeners() {
+        $('#front-meta-form').off('submit').on('submit', (e) => {
+            e.preventDefault();
+        });
+
+        $('#front-meta-form').off('input.fmScalar change.fmScalar', '.fm-scalar-input')
+            .on('input.fmScalar change.fmScalar', '.fm-scalar-input', (event) => {
+                if (!this.frontMetaState) return;
+                const el = event.currentTarget;
+                const field = el.dataset.fmScalar;
+                if (!field) return;
+                this.frontMetaState[field] = el.value;
+                if (field === 'issueCoverUrl') {
+                    this._renderFrontMetaCoverPreview(el.value);
+                }
+                this.setFrontMetaDirty(true);
+            });
+
+        $('#sync-front-meta-ojs-btn').off('click').on('click', async () => {
+            if (!this.frontMetaState) return;
+            if (!confirm(window.WIZARD_I18N.frontMetaSyncOjsConfirm || window.WIZARD_I18N.syncOjsConfirm)) {
+                return;
+            }
+            await this.saveFrontMeta(true);
+        });
+
+        $('#reload-front-meta-ojs-btn').off('click').on('click', async () => {
+            if (!confirm(window.WIZARD_I18N.frontMetaReloadOjsConfirm || '¿Recargar los datos actuales desde OJS? Se sobrescribirán los cambios no sincronizados del formulario.')) {
+                return;
+            }
+            showLoadingMask('Recargando metadatos desde OJS...');
+            try {
+                await this.loadFrontMeta(true);
+                this.setFrontMetaDirty(true);
+                hideLoadingMask();
+                this._showFrontMetaFeedback('info', window.WIZARD_I18N.frontMetaReloadOjsSuccess || 'Metadatos recargados desde OJS. Guarde o cambie de paso para actualizar el XML-JATS.');
+            } catch (error) {
+                hideLoadingMask();
+                this._showFrontMetaFeedback('danger', (window.WIZARD_I18N.frontMetaSaveError || 'Error') + ': ' + (error.message || error.statusText || 'Error'));
+            }
+        });
+
+        $('#article-locale-select').off('change').on('change', async (event) => {
+            const newLocale = $(event.currentTarget).val();
+            if (!newLocale) return;
+
+            this.frontMetaArticleLocale = newLocale;
+            const localeCodes = Object.keys(this.frontMetaSupportedLocales || {});
+            if (localeCodes.includes(newLocale)) {
+                Object.keys(this.frontMetaFieldLocales).forEach((field) => {
+                    this.frontMetaFieldLocales[field] = newLocale;
+                });
+                this._renderFrontMetaForm();
+            }
+
+            if (this.frontMetaDirty && this.frontMetaState) {
+                await this.saveFrontMeta(false);
+                return;
+            }
+
+            showLoadingMask('Actualizando idioma del documento...');
+            try {
+                await $.ajax({
+                    url: this.engineUrl + '&op=set_locale',
+                    method: 'POST',
+                    dataType: 'json',
+                    data: { locale: newLocale }
+                });
+                this.xml = await $.ajax({ url: this.engineUrl + '&op=xml', method: 'GET' });
+                hideLoadingMask();
+                this._showFrontMetaFeedback('success', window.WIZARD_I18N.articleLocaleUpdated || 'Idioma del documento actualizado.');
+            } catch (error) {
+                hideLoadingMask();
+                let msg = error.message || error.statusText || 'Error desconocido.';
+                if (error.responseJSON && error.responseJSON.message) {
+                    msg = error.responseJSON.message;
+                }
+                this._showFrontMetaFeedback('danger', (window.WIZARD_I18N.articleLocaleError || 'Error al actualizar el idioma') + ': ' + msg);
+            }
+        });
+    }
+
+    async loadFrontMeta(reloadOjs = false) {
+        try {
+            const url = this.engineUrl + '&op=front_meta' + (reloadOjs ? '&reloadOjs=1' : '');
+            const payload = await $.ajax({
+                url: url,
+                method: 'GET',
+                dataType: 'json'
+            });
+            this._applyFrontMetaPayload(payload);
+            if (!reloadOjs) {
+                this.setFrontMetaDirty(false);
+            }
+        } catch (error) {
+            console.error('Error loading front metadata:', error);
+            if (reloadOjs) {
+                throw error;
+            }
+        }
+    }
+
+    _applyFrontMetaPayload(payload) {
+        const supported = (payload && payload.supportedLocales && typeof payload.supportedLocales === 'object')
+            ? payload.supportedLocales
+            : {};
+        this.frontMetaSupportedLocales = supported;
+        const localeCodes = Object.keys(supported);
+        const defaultLocale = (payload && payload.articleLocale && localeCodes.includes(payload.articleLocale))
+            ? payload.articleLocale
+            : (localeCodes[0] || (payload && payload.articleLocale) || 'es_ES');
+        this.frontMetaArticleLocale = defaultLocale;
+
+        const localeSelect = document.getElementById('article-locale-select');
+        if (localeSelect && defaultLocale) {
+            localeSelect.value = defaultLocale;
+        }
+
+        const data = (payload && payload.data && typeof payload.data === 'object') ? payload.data : {};
+        const cloneMap = (raw) => {
+            const out = {};
+            localeCodes.forEach((loc) => { out[loc] = ''; });
+            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+                Object.keys(raw).forEach((loc) => {
+                    out[loc] = raw[loc] != null ? String(raw[loc]) : '';
+                });
+            }
+            return out;
+        };
+        const cloneKeywordsMap = (raw) => {
+            const out = {};
+            localeCodes.forEach((loc) => { out[loc] = []; });
+            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+                Object.keys(raw).forEach((loc) => {
+                    if (Array.isArray(raw[loc])) {
+                        out[loc] = raw[loc].map((k) => String(k || '').trim()).filter(Boolean);
+                    }
+                });
+            }
+            return out;
+        };
+
+        this.frontMetaState = {
+            version: data.version || 1,
+            articleType: String(data.articleType || 'research-article'),
+            title: cloneMap(data.title),
+            subtitle: cloneMap(data.subtitle),
+            abstract: cloneMap(data.abstract),
+            keywords: cloneKeywordsMap(data.keywords),
+            subject: cloneMap(data.subject),
+            doi: String(data.doi || ''),
+            datePublished: String(data.datePublished || ''),
+            issueYear: String(data.issueYear || ''),
+            volume: String(data.volume || ''),
+            issue: String(data.issue || ''),
+            elocationId: String(data.elocationId || ''),
+            fpage: String(data.fpage || ''),
+            lpage: String(data.lpage || ''),
+            pageCount: String(data.pageCount || ''),
+            dateReceived: String(data.dateReceived || ''),
+            dateRevised: String(data.dateRevised || ''),
+            dateAccepted: String(data.dateAccepted || ''),
+            licenseUrl: String(data.licenseUrl || ''),
+            licenseText: cloneMap(data.licenseText),
+            issueCoverUrl: String(data.issueCoverUrl || ''),
+            journalId: String(data.journalId || ''),
+            journalTitle: cloneMap(data.journalTitle),
+            journalAbbreviation: cloneMap(data.journalAbbreviation),
+            printIssn: String(data.printIssn || ''),
+            onlineIssn: String(data.onlineIssn || ''),
+            publisherName: String(data.publisherName || ''),
+        };
+
+        const mlFields = ['title', 'subtitle', 'abstract', 'keywords', 'subject', 'licenseText', 'journalTitle', 'journalAbbreviation'];
+        mlFields.forEach((field) => {
+            if (!this.frontMetaFieldLocales[field] || !localeCodes.includes(this.frontMetaFieldLocales[field])) {
+                this.frontMetaFieldLocales[field] = defaultLocale;
+            }
+        });
+
+        this._renderFrontMetaForm();
+    }
+
+    _parseKeywordsString(str) {
+        return String(str || '')
+            .split(/\s*;\s*/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+    }
+
+    _isFrontMetaLocaleFilled(field, type, locale) {
+        if (!this.frontMetaState) return false;
+        const map = this.frontMetaState[field];
+        if (!map || typeof map !== 'object') return false;
+        if (type === 'keywords') {
+            return Array.isArray(map[locale]) && map[locale].some((k) => String(k || '').trim() !== '');
+        }
+        return String(map[locale] || '').trim() !== '';
+    }
+
+    _updateFrontMetaFieldStatus(wrapperEl) {
+        if (!wrapperEl || !this.frontMetaState) return;
+        const field = wrapperEl.dataset.fmMl;
+        const type = wrapperEl.dataset.fmType || 'text';
+        const localeCodes = Object.keys(this.frontMetaSupportedLocales || {});
+        if (localeCodes.length <= 1) return;
+
+        let filled = 0;
+        localeCodes.forEach((loc) => {
+            if (this._isFrontMetaLocaleFilled(field, type, loc)) {
+                filled++;
+            }
+        });
+        const total = localeCodes.length;
+
+        const statusEl = wrapperEl.querySelector('.fm-lang-status');
+        if (statusEl) {
+            statusEl.classList.remove('fm-lang-status-empty', 'fm-lang-status-partial', 'fm-lang-status-complete');
+            const template = (window.WIZARD_I18N && window.WIZARD_I18N.frontMetaLangProgress) || '{filled} de {total} idiomas completados';
+            const text = template.replace('{filled}', String(filled)).replace('{total}', String(total));
+
+            if (filled === 0) {
+                statusEl.classList.add('fm-lang-status-empty');
+                statusEl.textContent = text;
+            } else if (filled < total) {
+                statusEl.classList.add('fm-lang-status-partial');
+                statusEl.textContent = text;
+            } else {
+                statusEl.classList.add('fm-lang-status-complete');
+                statusEl.innerHTML = `<span class="fm-lang-status-check" aria-hidden="true">&#10003;</span> ${this._escapeHtml(text)}`;
+            }
+        }
+
+        const selectEl = wrapperEl.querySelector('.fm-locale-select, .fm-textarea-locale-select');
+        if (selectEl) {
+            Array.from(selectEl.options).forEach((opt) => {
+                const loc = opt.value;
+                const locName = this.frontMetaSupportedLocales[loc] || loc;
+                const isFilled = this._isFrontMetaLocaleFilled(field, type, loc);
+                opt.textContent = (isFilled ? '✓ ' : '○ ') + locName;
+            });
+        }
+    }
+
+    _renderFrontMetaKeywordsPreview(wrapperEl, list) {
+        const previewEl = wrapperEl.querySelector('.fm-keywords-preview');
+        if (!previewEl) return;
+        const items = Array.isArray(list) ? list : [];
+        previewEl.innerHTML = items
+            .map((kw) => `<span class="fm-keyword-pill">${this._escapeHtml(kw)}</span>`)
+            .join('');
+    }
+
+    _renderFrontMetaCoverPreview(url) {
+        const previewEl = document.getElementById('fm-issueCoverPreview');
+        if (!previewEl) return;
+        const clean = String(url || '').trim();
+        previewEl.innerHTML = '';
+        if (clean && (/^https?:\/\//i.test(clean) || clean.startsWith('/'))) {
+            const alt = (window.WIZARD_I18N && window.WIZARD_I18N.frontMetaCoverPreview) || 'Portada';
+            const img = document.createElement('img');
+            img.src = clean;
+            img.alt = alt;
+            img.addEventListener('error', () => {
+                previewEl.style.display = 'none';
+            });
+            previewEl.appendChild(img);
+            previewEl.style.display = '';
+        } else {
+            previewEl.style.display = 'none';
+        }
+    }
+
+    _renderFrontMetaForm() {
+        const formEl = document.getElementById('front-meta-form');
+        if (!formEl || !this.frontMetaState) return;
+
+        // 1. Campos escalares
+        formEl.querySelectorAll('.fm-scalar-input').forEach((input) => {
+            const field = input.dataset.fmScalar;
+            if (!field) return;
+            const val = this.frontMetaState[field] != null ? String(this.frontMetaState[field]) : '';
+            if (input.tagName === 'SELECT' && val !== '' && !Array.from(input.options).some((o) => o.value === val)) {
+                const opt = document.createElement('option');
+                opt.value = val;
+                opt.textContent = val;
+                input.appendChild(opt);
+            }
+            input.value = val;
+        });
+
+        this._renderFrontMetaCoverPreview(this.frontMetaState.issueCoverUrl);
+
+        // 2. Campos multilingües
+        const localeCodes = Object.keys(this.frontMetaSupportedLocales || {});
+        const isMultilingual = localeCodes.length > 1;
+        const langSelectAriaLabel = (window.WIZARD_I18N && window.WIZARD_I18N.frontMetaFieldLanguage) || 'Idioma del campo';
+        const keywordsHint = (window.WIZARD_I18N && window.WIZARD_I18N.frontMetaKeywordsHint) || 'Separe las palabras clave con punto y coma (;)';
+
+        formEl.querySelectorAll('.fm-ml-field').forEach((wrapper) => {
+            const field = wrapper.dataset.fmMl;
+            const type = wrapper.dataset.fmType || 'text';
+            const label = wrapper.dataset.fmLabel || field;
+            const rows = parseInt(wrapper.dataset.fmRows || '4', 10) || 4;
+            const activeLocale = (this.frontMetaFieldLocales[field] && localeCodes.includes(this.frontMetaFieldLocales[field]))
+                ? this.frontMetaFieldLocales[field]
+                : (this.frontMetaArticleLocale || localeCodes[0] || 'es_ES');
+            this.frontMetaFieldLocales[field] = activeLocale;
+
+            const inputId = 'fm-input-' + field;
+            const statusId = 'fm-status-' + field;
+            const hintId = 'fm-hint-' + field;
+            const describedBy = [
+                isMultilingual ? statusId : '',
+                type === 'keywords' ? hintId : '',
+            ].filter(Boolean).join(' ');
+
+            let currentVal = '';
+            if (type === 'keywords') {
+                const arr = (this.frontMetaState[field] && Array.isArray(this.frontMetaState[field][activeLocale]))
+                    ? this.frontMetaState[field][activeLocale]
+                    : [];
+                currentVal = arr.join('; ');
+            } else {
+                currentVal = (this.frontMetaState[field] && this.frontMetaState[field][activeLocale] != null)
+                    ? String(this.frontMetaState[field][activeLocale])
+                    : '';
+            }
+
+            const optionsHtml = localeCodes.map((loc) => {
+                const locName = this.frontMetaSupportedLocales[loc] || loc;
+                const isFilled = this._isFrontMetaLocaleFilled(field, type, loc);
+                const selectedAttr = loc === activeLocale ? ' selected' : '';
+                return `<option value="${this._escapeHtml(loc)}"${selectedAttr}>${isFilled ? '&#10003; ' : '&#9675; '}${this._escapeHtml(locName)}</option>`;
+            }).join('');
+
+            let html = '';
+            if (type === 'textarea') {
+                html += `<div class="fm-ml-header">`;
+                html += `<label class="form-label small fw-semibold" for="${this._escapeHtml(inputId)}">${this._escapeHtml(label)}</label>`;
+                if (isMultilingual) {
+                    html += `<select class="form-select form-select-sm fm-textarea-locale-select" aria-label="${this._escapeHtml(langSelectAriaLabel + ': ' + label)}">${optionsHtml}</select>`;
+                }
+                html += `</div>`;
+                html += `<textarea class="form-control form-control-sm fm-ml-input" id="${this._escapeHtml(inputId)}" name="${this._escapeHtml(field)}" rows="${rows}"${describedBy ? ` aria-describedby="${this._escapeHtml(describedBy)}"` : ''}>${this._escapeHtml(currentVal)}</textarea>`;
+            } else {
+                html += `<label class="form-label small fw-semibold mb-1" for="${this._escapeHtml(inputId)}">${this._escapeHtml(label)}</label>`;
+                if (isMultilingual) {
+                    html += `<div class="input-group input-group-sm">`;
+                    html += `<input type="text" class="form-control form-control-sm fm-ml-input" id="${this._escapeHtml(inputId)}" name="${this._escapeHtml(field)}" value="${this._escapeHtml(currentVal)}"${describedBy ? ` aria-describedby="${this._escapeHtml(describedBy)}"` : ''}>`;
+                    html += `<select class="form-select form-select-sm fm-locale-select" aria-label="${this._escapeHtml(langSelectAriaLabel + ': ' + label)}">${optionsHtml}</select>`;
+                    html += `</div>`;
+                } else {
+                    html += `<input type="text" class="form-control form-control-sm fm-ml-input" id="${this._escapeHtml(inputId)}" name="${this._escapeHtml(field)}" value="${this._escapeHtml(currentVal)}"${describedBy ? ` aria-describedby="${this._escapeHtml(describedBy)}"` : ''}>`;
+                }
+            }
+
+            if (type === 'keywords') {
+                html += `<div id="${this._escapeHtml(hintId)}" class="form-text mt-1 mb-0" style="font-size:0.75rem;">${this._escapeHtml(keywordsHint)}</div>`;
+                html += `<div class="fm-keywords-preview"></div>`;
+            }
+
+            if (isMultilingual) {
+                html += `<div id="${this._escapeHtml(statusId)}" class="fm-lang-status"></div>`;
+            }
+
+            wrapper.innerHTML = html;
+
+            if (type === 'keywords') {
+                this._renderFrontMetaKeywordsPreview(wrapper, this.frontMetaState[field][activeLocale]);
+            }
+            if (isMultilingual) {
+                this._updateFrontMetaFieldStatus(wrapper);
+            }
+
+            const inputEl = wrapper.querySelector('.fm-ml-input');
+            const selectEl = wrapper.querySelector('.fm-locale-select, .fm-textarea-locale-select');
+
+            if (inputEl) {
+                inputEl.addEventListener('input', () => {
+                    const loc = this.frontMetaFieldLocales[field] || activeLocale;
+                    if (type === 'keywords') {
+                        const parsed = this._parseKeywordsString(inputEl.value);
+                        this.frontMetaState[field][loc] = parsed;
+                        this._renderFrontMetaKeywordsPreview(wrapper, parsed);
+                    } else {
+                        this.frontMetaState[field][loc] = inputEl.value;
+                    }
+                    this._updateFrontMetaFieldStatus(wrapper);
+                    this.setFrontMetaDirty(true);
+                });
+            }
+
+            if (selectEl) {
+                selectEl.addEventListener('change', () => {
+                    const nextLoc = selectEl.value;
+                    this.frontMetaFieldLocales[field] = nextLoc;
+                    if (inputEl) {
+                        if (type === 'keywords') {
+                            const arr = Array.isArray(this.frontMetaState[field][nextLoc]) ? this.frontMetaState[field][nextLoc] : [];
+                            inputEl.value = arr.join('; ');
+                            this._renderFrontMetaKeywordsPreview(wrapper, arr);
+                        } else {
+                            inputEl.value = this.frontMetaState[field][nextLoc] != null ? String(this.frontMetaState[field][nextLoc]) : '';
+                        }
+                        inputEl.focus();
+                    }
+                });
+            }
+        });
+    }
+
+    async saveFrontMeta(syncOjs = false) {
+        if (!this.frontMetaState) {
+            return true;
+        }
+        showLoadingMask(syncOjs ? 'Guardando y sincronizando metadatos con OJS...' : 'Guardando metadatos de portada...');
+        try {
+            const response = await $.ajax({
+                url: this.engineUrl + '&op=save_front_meta',
+                method: 'POST',
+                dataType: 'json',
+                data: {
+                    frontMeta: JSON.stringify(this.frontMetaState),
+                    articleLocale: this.frontMetaArticleLocale || '',
+                    syncOjs: syncOjs ? 1 : 0
+                }
+            });
+            if (response && response.payload) {
+                this._applyFrontMetaPayload(response.payload);
+            }
+            this.xml = await $.ajax({ url: this.engineUrl + '&op=xml', method: 'GET' });
+            this.setFrontMetaDirty(false);
+            hideLoadingMask();
+            this._showFrontMetaFeedback(
+                'success',
+                syncOjs
+                    ? (window.WIZARD_I18N.frontMetaSyncOjsSuccess || 'Metadatos guardados y sincronizados con OJS.')
+                    : (window.WIZARD_I18N.frontMetaSaveSuccess || 'Metadatos guardados y cabecera XML-JATS actualizada.')
+            );
+            return true;
+        } catch (error) {
+            hideLoadingMask();
+            let msg = error.message || error.statusText || 'Error desconocido.';
+            if (error.responseJSON && error.responseJSON.message) {
+                msg = error.responseJSON.message;
+            } else if (error.status === 401 || error.status === 403 || (error.responseText && error.responseText.includes('login'))) {
+                msg = 'La sesión de OJS ha expirado. Por favor, abra una nueva pestaña, inicie sesión en OJS y vuelva a intentarlo.';
+            }
+            this._showFrontMetaFeedback('danger', (window.WIZARD_I18N.frontMetaSaveError || 'Error al guardar los metadatos') + ': ' + msg);
+            this.error((window.WIZARD_I18N.frontMetaSaveError || 'Error al guardar los metadatos') + ': ' + msg);
+            return false;
+        }
     }
 
 

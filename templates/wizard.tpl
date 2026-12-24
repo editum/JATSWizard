@@ -48,25 +48,29 @@
                 </ul>
             </div>
         </div>
-        <div class="header-steps">
+        <div class="header-steps" role="navigation" aria-label="{translate key="plugins.generic.jatsWizard.wizard.title"}">
             <div class="header-step" data-index="0">
                 <div class="circle">1</div>
-                {translate key="plugins.generic.jatsWizard.wizard.step0"}
+                {translate key="plugins.generic.jatsWizard.wizard.stepFront"}
             </div>
             <div class="header-step" data-index="1">
                 <div class="circle">2</div>
-                {translate key="plugins.generic.jatsWizard.wizard.step1"}
+                {translate key="plugins.generic.jatsWizard.wizard.step0"}
             </div>
             <div class="header-step" data-index="2">
                 <div class="circle">3</div>
-                {translate key="plugins.generic.jatsWizard.wizard.step2"}
+                {translate key="plugins.generic.jatsWizard.wizard.step1"}
             </div>
             <div class="header-step" data-index="3">
                 <div class="circle">4</div>
-                {translate key="plugins.generic.jatsWizard.wizard.step3"}
+                {translate key="plugins.generic.jatsWizard.wizard.step2"}
             </div>
             <div class="header-step" data-index="4">
                 <div class="circle">5</div>
+                {translate key="plugins.generic.jatsWizard.wizard.step3"}
+            </div>
+            <div class="header-step" data-index="5">
+                <div class="circle">6</div>
                 {translate key="plugins.generic.jatsWizard.wizard.step4"}
             </div>
         </div>
@@ -82,23 +86,249 @@
             <button type="button" class="float-right btn btn-sm btn-primary finish" id="save-ojs" style="float:right;display: none;"><i class="fa-solid fa-cloud-arrow-up"></i> {translate key="plugins.generic.jatsWizard.wizard.exportOjs"}</button>
         </div>
         <div id="wizard-inner">
-            <!-- Paso 1: Autores y filiaciones -->
+            <!-- Paso 1: Portada y metadatos -->
             <div class="step" id="step0">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h5 class="mb-0" id="front-meta-heading" tabindex="-1">{translate key="plugins.generic.jatsWizard.wizard.reviewFrontMeta"}</h5>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="reload-front-meta-ojs-btn">
+                            <i class="fa-solid fa-arrows-rotate"></i> {translate key="plugins.generic.jatsWizard.wizard.reloadFrontOjs"}
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="sync-front-meta-ojs-btn">
+                            <i class="fa-solid fa-rotate"></i> {translate key="plugins.generic.jatsWizard.wizard.syncOjs"}
+                        </button>
+                    </div>
+                </div>
+                <p class="text-muted small mb-3">{translate key="plugins.generic.jatsWizard.wizard.frontMetaDesc"}</p>
+
+                <div id="front-meta-feedback" class="alert py-2 px-3 small" style="display:none;" role="status" aria-live="polite"></div>
+
+                <form id="front-meta-form" aria-labelledby="front-meta-heading" novalidate>
+                    <!-- Sección 1: Idioma e identificación -->
+                    <fieldset class="fm-section">
+                        <legend class="fm-section-legend">
+                            <i class="fa-solid fa-id-card me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.fmSectionIdentification"}
+                        </legend>
+                        <div class="row g-3">
+                            {if $supportedLocales|@count > 0}
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1" for="article-locale-select">
+                                    <i class="fa-solid fa-language me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.articleLocale"}
+                                </label>
+                                <select class="form-select form-select-sm" id="article-locale-select" name="articleLocale">
+                                    {foreach from=$supportedLocales key=locCode item=locName}
+                                        <option value="{$locCode|escape}" {if $locCode == $articleLocale}selected{/if}>{$locName|escape}</option>
+                                    {/foreach}
+                                </select>
+                            </div>
+                            {/if}
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1" for="fm-articleType">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmArticleType"}
+                                </label>
+                                <select class="form-select form-select-sm fm-scalar-input" id="fm-articleType" name="articleType" data-fm-scalar="articleType">
+                                    <option value="research-article">research-article</option>
+                                    <option value="review-article">review-article</option>
+                                    <option value="editorial">editorial</option>
+                                    <option value="case-report">case-report</option>
+                                    <option value="book-review">book-review</option>
+                                    <option value="brief-report">brief-report</option>
+                                    <option value="letter">letter</option>
+                                    <option value="correction">correction</option>
+                                    <option value="retraction">retraction</option>
+                                    <option value="other">other</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1" for="fm-doi">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmDoi"}
+                                </label>
+                                <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-doi" name="doi" data-fm-scalar="doi" placeholder="10.xxxx/..." autocorrect="off" autocapitalize="none" spellcheck="false">
+                            </div>
+                            <div class="col-12">
+                                <div class="fm-ml-field" data-fm-ml="subject" data-fm-type="text" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmSubject"}"></div>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <!-- Sección 2: Títulos, resumen y palabras clave -->
+                    <fieldset class="fm-section">
+                        <legend class="fm-section-legend">
+                            <i class="fa-solid fa-file-lines me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.fmSectionContent"}
+                        </legend>
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <div class="fm-ml-field" data-fm-ml="title" data-fm-type="text" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmTitle"}"></div>
+                            </div>
+                            <div class="col-12">
+                                <div class="fm-ml-field" data-fm-ml="subtitle" data-fm-type="text" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmSubtitle"}"></div>
+                            </div>
+                            <div class="col-12">
+                                <div class="fm-ml-field" data-fm-ml="abstract" data-fm-type="textarea" data-fm-rows="5" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmAbstract"}"></div>
+                            </div>
+                            <div class="col-12">
+                                <div class="fm-ml-field" data-fm-ml="keywords" data-fm-type="keywords" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmKeywords"}"></div>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <!-- Sección 3: Publicación, número, paginación y portada -->
+                    <fieldset class="fm-section">
+                        <legend class="fm-section-legend">
+                            <i class="fa-solid fa-book-open me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.fmSectionPublication"}
+                        </legend>
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1" for="fm-datePublished">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmDatePublished"}
+                                </label>
+                                <input type="date" class="form-control form-control-sm fm-scalar-input" id="fm-datePublished" name="datePublished" data-fm-scalar="datePublished">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1" for="fm-issueYear">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmIssueYear"}
+                                </label>
+                                <input type="text" inputmode="numeric" class="form-control form-control-sm fm-scalar-input" id="fm-issueYear" name="issueYear" data-fm-scalar="issueYear" placeholder="2026" autocorrect="off" spellcheck="false">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1" for="fm-volume">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmVolume"}
+                                </label>
+                                <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-volume" name="volume" data-fm-scalar="volume">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1" for="fm-issue">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmIssue"}
+                                </label>
+                                <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-issue" name="issue" data-fm-scalar="issue">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1" for="fm-elocationId">
+                                    {translate key="plugins.generic.jatsWizard.publication.elocationId"}
+                                </label>
+                                <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-elocationId" name="elocationId" data-fm-scalar="elocationId" placeholder="e01" autocorrect="off" autocapitalize="none" spellcheck="false">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1" for="fm-fpage">
+                                    {translate key="plugins.generic.jatsWizard.createGalley.fpage"}
+                                </label>
+                                <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-fpage" name="fpage" data-fm-scalar="fpage">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1" for="fm-lpage">
+                                    {translate key="plugins.generic.jatsWizard.createGalley.lpage"}
+                                </label>
+                                <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-lpage" name="lpage" data-fm-scalar="lpage">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1" for="fm-pageCount">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmPageCount"}
+                                </label>
+                                <input type="text" inputmode="numeric" class="form-control form-control-sm fm-scalar-input" id="fm-pageCount" name="pageCount" data-fm-scalar="pageCount">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold mb-1" for="fm-issueCoverUrl">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmIssueCoverUrl"}
+                                </label>
+                                <div class="d-flex align-items-center gap-2">
+                                    <input type="url" class="form-control form-control-sm fm-scalar-input" id="fm-issueCoverUrl" name="issueCoverUrl" data-fm-scalar="issueCoverUrl" placeholder="https://..." autocorrect="off" autocapitalize="none" spellcheck="false">
+                                    <div id="fm-issueCoverPreview" class="fm-cover-preview" style="display:none;"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <!-- Sección 4: Historial editorial -->
+                    <fieldset class="fm-section">
+                        <legend class="fm-section-legend">
+                            <i class="fa-solid fa-clock-rotate-left me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.fmSectionHistory"}
+                        </legend>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1" for="fm-dateReceived">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmDateReceived"}
+                                </label>
+                                <input type="date" class="form-control form-control-sm fm-scalar-input" id="fm-dateReceived" name="dateReceived" data-fm-scalar="dateReceived">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1" for="fm-dateRevised">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmDateRevised"}
+                                </label>
+                                <input type="date" class="form-control form-control-sm fm-scalar-input" id="fm-dateRevised" name="dateRevised" data-fm-scalar="dateRevised">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold mb-1" for="fm-dateAccepted">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmDateAccepted"}
+                                </label>
+                                <input type="date" class="form-control form-control-sm fm-scalar-input" id="fm-dateAccepted" name="dateAccepted" data-fm-scalar="dateAccepted">
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <!-- Sección 5: Licencia y permisos -->
+                    <fieldset class="fm-section">
+                        <legend class="fm-section-legend">
+                            <i class="fa-solid fa-scale-balanced me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.fmSectionPermissions"}
+                        </legend>
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold mb-1" for="fm-licenseUrl">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmLicenseUrl"}
+                                </label>
+                                <input type="url" class="form-control form-control-sm fm-scalar-input" id="fm-licenseUrl" name="licenseUrl" data-fm-scalar="licenseUrl" placeholder="https://creativecommons.org/licenses/by/4.0/" autocorrect="off" autocapitalize="none" spellcheck="false">
+                            </div>
+                            <div class="col-12">
+                                <div class="fm-ml-field" data-fm-ml="licenseText" data-fm-type="textarea" data-fm-rows="2" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmLicenseText"}"></div>
+                            </div>
+                        </div>
+                    </fieldset>
+
+                    <!-- Sección 6: Datos de la revista -->
+                    <fieldset class="fm-section">
+                        <legend class="fm-section-legend">
+                            <i class="fa-solid fa-building-columns me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.fmSectionJournal"}
+                        </legend>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <div class="fm-ml-field" data-fm-ml="journalTitle" data-fm-type="text" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmJournalTitle"}"></div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="fm-ml-field" data-fm-ml="journalAbbreviation" data-fm-type="text" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmJournalAbbreviation"}"></div>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1" for="fm-journalId">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmJournalId"}
+                                </label>
+                                <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-journalId" name="journalId" data-fm-scalar="journalId" autocorrect="off" autocapitalize="none" spellcheck="false">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1" for="fm-printIssn">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmPrintIssn"}
+                                </label>
+                                <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-printIssn" name="printIssn" data-fm-scalar="printIssn" autocorrect="off" spellcheck="false">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1" for="fm-onlineIssn">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmOnlineIssn"}
+                                </label>
+                                <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-onlineIssn" name="onlineIssn" data-fm-scalar="onlineIssn" autocorrect="off" spellcheck="false">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold mb-1" for="fm-publisherName">
+                                    {translate key="plugins.generic.jatsWizard.wizard.fmPublisherName"}
+                                </label>
+                                <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-publisherName" name="publisherName" data-fm-scalar="publisherName">
+                            </div>
+                        </div>
+                    </fieldset>
+                </form>
+            </div>
+
+            <!-- Paso 2: Autores y filiaciones -->
+            <div class="step" id="step1">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                     <h5 class="mb-0">{translate key="plugins.generic.jatsWizard.wizard.reviewAffiliations"}</h5>
                     <div class="d-flex flex-wrap align-items-center gap-2">
-                        {if $supportedLocales|@count > 0}
-                        <div class="d-flex align-items-center gap-1">
-                            <label class="small fw-semibold mb-0 text-nowrap" for="article-locale-select">
-                                <i class="fa-solid fa-language me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.articleLocale"}
-                            </label>
-                            <select class="form-select form-select-sm" style="width:auto;" id="article-locale-select">
-                                {foreach from=$supportedLocales key=locCode item=locName}
-                                    <option value="{$locCode|escape}" {if $locCode == $articleLocale}selected{/if}>{$locName|escape}</option>
-                                {/foreach}
-                            </select>
-                        </div>
-                        {/if}
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="split-affiliations-btn" style="display:none;">
                             <i class="fa-solid fa-scissors"></i> {translate key="plugins.generic.jatsWizard.wizard.splitSemicolon"}
                         </button>
@@ -133,8 +363,8 @@
                 <div id="authorsAffiliationsList"></div>
             </div>
 
-            <!-- Paso 2: Revisar tabla de contenidos -->
-            <div class="step" id="step1">
+            <!-- Paso 3: Revisar tabla de contenidos -->
+            <div class="step" id="step2">
                 <h5>{translate key="plugins.generic.jatsWizard.wizard.reviewToc"}</h5>
                 <p>{translate key="plugins.generic.jatsWizard.wizard.tocDesc"} <a href="{$assetsUrl}/doc/#table-contents-review" target="_blank">{translate key="plugins.generic.jatsWizard.wizard.tocLink"}</a></p>
                 <div id="tableOfContents">
@@ -151,8 +381,8 @@
                 </div>
             </div>
 
-            <!-- Paso 3: Validación de imágenes y tablas -->
-            <div class="step" id="step2">
+            <!-- Paso 4: Validación de imágenes y tablas -->
+            <div class="step" id="step3">
                 <h5>{translate key="plugins.generic.jatsWizard.wizard.reviewFigures"}</h5>
                 <h6 class="mb-2" id="figures-counter-heading">Se han detectado 4 imágenes</h6>
                 <p>
@@ -163,8 +393,8 @@
 
             </div>
 
-            <!-- Paso 4: Revisión de referencias -->
-            <div class="step" id="step3">
+            <!-- Paso 5: Revisión de referencias -->
+            <div class="step" id="step4">
                 <h5 style="margin-bottom:15px">{translate key="plugins.generic.jatsWizard.wizard.reviewRefs"}
                     <a href="#" style="float:right" class="btn btn-sm btn-secondary" id="regenerate-references">{translate key="plugins.generic.jatsWizard.wizard.regenOjs"}</a>
                 </h5>
@@ -175,8 +405,8 @@
                 </div>
             </div>
 
-            <!-- Paso 5: Revisión de citaciones -->
-            <div class="step" id="step4">
+            <!-- Paso 6: Revisión de citaciones -->
+            <div class="step" id="step5">
                 <h5>{translate key="plugins.generic.jatsWizard.wizard.reviewCitations"}</h5>
                 <div id="articleText">
                     <!-- El texto del artículo se generará dinámicamente con JavaScript -->

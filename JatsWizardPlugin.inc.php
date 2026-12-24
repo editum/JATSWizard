@@ -170,6 +170,11 @@ class JatsWizardPlugin extends GenericPlugin
 			'apiSummary' => false,
 			'validation' => ['nullable'],
 		];
+		$schema->properties->jatsFrontMeta = (object) [
+			'type' => 'string',
+			'apiSummary' => false,
+			'validation' => ['nullable'],
+		];
 		return false;
 	}
 

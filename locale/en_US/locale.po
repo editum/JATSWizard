@@ -421,3 +421,135 @@ msgstr "Mark as appendix"
 
 msgid "plugins.generic.jatsWizard.wizard.tocUnmarkAppendix"
 msgstr "Remove appendix mark"
+
+msgid "plugins.generic.jatsWizard.wizard.stepFront"
+msgstr "Cover & metadata"
+
+msgid "plugins.generic.jatsWizard.wizard.reviewFrontMeta"
+msgstr "Cover & metadata"
+
+msgid "plugins.generic.jatsWizard.wizard.frontMetaDesc"
+msgstr "Review and edit the front-matter (<front>) metadata extracted from OJS. Changes are saved to the session and update the JATS XML; click “Sync with OJS” to also update the OJS publication record."
+
+msgid "plugins.generic.jatsWizard.wizard.reloadFrontOjs"
+msgstr "Reload from OJS"
+
+msgid "plugins.generic.jatsWizard.wizard.fmSectionIdentification"
+msgstr "Language & identification"
+
+msgid "plugins.generic.jatsWizard.wizard.fmArticleType"
+msgstr "Article type (article-type)"
+
+msgid "plugins.generic.jatsWizard.wizard.fmDoi"
+msgstr "DOI"
+
+msgid "plugins.generic.jatsWizard.wizard.fmSubject"
+msgstr "Section / Category (subject)"
+
+msgid "plugins.generic.jatsWizard.wizard.fmSectionContent"
+msgstr "Article content"
+
+msgid "plugins.generic.jatsWizard.wizard.fmTitle"
+msgstr "Article title"
+
+msgid "plugins.generic.jatsWizard.wizard.fmSubtitle"
+msgstr "Subtitle"
+
+msgid "plugins.generic.jatsWizard.wizard.fmAbstract"
+msgstr "Abstract"
+
+msgid "plugins.generic.jatsWizard.wizard.fmKeywords"
+msgstr "Keywords"
+
+msgid "plugins.generic.jatsWizard.wizard.fmSectionPublication"
+msgstr "Publication, issue, pagination & cover"
+
+msgid "plugins.generic.jatsWizard.wizard.fmDatePublished"
+msgstr "Publication date"
+
+msgid "plugins.generic.jatsWizard.wizard.fmIssueYear"
+msgstr "Issue year"
+
+msgid "plugins.generic.jatsWizard.wizard.fmVolume"
+msgstr "Volume"
+
+msgid "plugins.generic.jatsWizard.wizard.fmIssue"
+msgstr "Issue"
+
+msgid "plugins.generic.jatsWizard.wizard.fmPageCount"
+msgstr "Page count (page-count)"
+
+msgid "plugins.generic.jatsWizard.wizard.fmIssueCoverUrl"
+msgstr "Issue cover URL (issue-cover)"
+
+msgid "plugins.generic.jatsWizard.wizard.fmSectionHistory"
+msgstr "Editorial history"
+
+msgid "plugins.generic.jatsWizard.wizard.fmDateReceived"
+msgstr "Received date (received)"
+
+msgid "plugins.generic.jatsWizard.wizard.fmDateRevised"
+msgstr "Revised date (rev-recd)"
+
+msgid "plugins.generic.jatsWizard.wizard.fmDateAccepted"
+msgstr "Accepted date (accepted)"
+
+msgid "plugins.generic.jatsWizard.wizard.fmSectionPermissions"
+msgstr "License & permissions"
+
+msgid "plugins.generic.jatsWizard.wizard.fmLicenseUrl"
+msgstr "License URL"
+
+msgid "plugins.generic.jatsWizard.wizard.fmLicenseText"
+msgstr "License text"
+
+msgid "plugins.generic.jatsWizard.wizard.fmSectionJournal"
+msgstr "Journal data (journal-meta)"
+
+msgid "plugins.generic.jatsWizard.wizard.fmJournalTitle"
+msgstr "Journal title"
+
+msgid "plugins.generic.jatsWizard.wizard.fmJournalAbbreviation"
+msgstr "Journal abbreviation"
+
+msgid "plugins.generic.jatsWizard.wizard.fmJournalId"
+msgstr "Journal ID (journal-id)"
+
+msgid "plugins.generic.jatsWizard.wizard.fmPrintIssn"
+msgstr "Print ISSN (ppub)"
+
+msgid "plugins.generic.jatsWizard.wizard.fmOnlineIssn"
+msgstr "Online ISSN (epub)"
+
+msgid "plugins.generic.jatsWizard.wizard.fmPublisherName"
+msgstr "Publisher (publisher-name)"
+
+msgid "plugins.generic.jatsWizard.wizard.frontMetaSaveSuccess"
+msgstr "Cover metadata saved and JATS XML header updated."
+
+msgid "plugins.generic.jatsWizard.wizard.frontMetaSaveError"
+msgstr "Error saving cover metadata"
+
+msgid "plugins.generic.jatsWizard.wizard.frontMetaSyncOjsConfirm"
+msgstr "This will save the JATS XML metadata and also update the OJS publication fields (title, subtitle, abstract, keywords, DOI, pages, e-location, publication date, and license URL). Continue?"
+
+msgid "plugins.generic.jatsWizard.wizard.frontMetaSyncOjsSuccess"
+msgstr "Metadata saved and synced with the OJS publication."
+
+msgid "plugins.generic.jatsWizard.wizard.frontMetaReloadOjsConfirm"
+msgstr "This will reload all form fields from current OJS data, replacing unsynced local edits. Continue?"
+
+msgid "plugins.generic.jatsWizard.wizard.frontMetaReloadOjsSuccess"
+msgstr "Metadata reloaded from OJS. Click “Save” or switch steps to apply them to the JATS XML."
+
+msgid "plugins.generic.jatsWizard.wizard.frontMetaLangProgress"
+msgstr "{filled} of {total} languages completed"
+
+msgid "plugins.generic.jatsWizard.wizard.frontMetaKeywordsHint"
+msgstr "Separate keywords with a semicolon (;)"
+
+msgid "plugins.generic.jatsWizard.wizard.frontMetaFieldLanguage"
+msgstr "Field language"
+
+msgid "plugins.generic.jatsWizard.wizard.frontMetaCoverPreview"
+msgstr "Issue cover"
