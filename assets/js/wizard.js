@@ -3608,12 +3608,18 @@ class Wizard {
         const isMultilingual = localeCodes.length > 1;
         const langSelectAriaLabel = (window.WIZARD_I18N && window.WIZARD_I18N.frontMetaFieldLanguage) || 'Idioma del campo';
         const keywordsHint = (window.WIZARD_I18N && window.WIZARD_I18N.frontMetaKeywordsHint) || 'Separe las palabras clave con punto y coma (;)';
+        const xmlOnlyBadgeText = (window.WIZARD_I18N && window.WIZARD_I18N.fmXmlOnlyBadge) || 'Solo XML';
+        const xmlOnlyTooltip = (window.WIZARD_I18N && window.WIZARD_I18N.fmXmlOnlyTooltip) || 'Solo para el XML-JATS de este artículo (no se sincroniza con OJS)';
 
         formEl.querySelectorAll('.fm-ml-field').forEach((wrapper) => {
             const field = wrapper.dataset.fmMl;
             const type = wrapper.dataset.fmType || 'text';
             const label = wrapper.dataset.fmLabel || field;
             const rows = parseInt(wrapper.dataset.fmRows || '4', 10) || 4;
+            const isXmlOnly = wrapper.dataset.fmXmlOnly === '1';
+            const xmlOnlyBadgeHtml = isXmlOnly
+                ? ` <span class="fm-xml-only-badge" title="${this._escapeHtml(xmlOnlyTooltip)}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> ${this._escapeHtml(xmlOnlyBadgeText)}</span>`
+                : '';
             const activeLocale = (this.frontMetaFieldLocales[field] && localeCodes.includes(this.frontMetaFieldLocales[field]))
                 ? this.frontMetaFieldLocales[field]
                 : (this.frontMetaArticleLocale || localeCodes[0] || 'es_ES');
@@ -3649,14 +3655,14 @@ class Wizard {
             let html = '';
             if (type === 'textarea') {
                 html += `<div class="fm-ml-header">`;
-                html += `<label class="form-label small fw-semibold" for="${this._escapeHtml(inputId)}">${this._escapeHtml(label)}</label>`;
+                html += `<label class="form-label small fw-semibold d-flex align-items-center flex-wrap gap-1" for="${this._escapeHtml(inputId)}"><span>${this._escapeHtml(label)}</span>${xmlOnlyBadgeHtml}</label>`;
                 if (isMultilingual) {
                     html += `<select class="form-select form-select-sm fm-textarea-locale-select" aria-label="${this._escapeHtml(langSelectAriaLabel + ': ' + label)}">${optionsHtml}</select>`;
                 }
                 html += `</div>`;
                 html += `<textarea class="form-control form-control-sm fm-ml-input" id="${this._escapeHtml(inputId)}" name="${this._escapeHtml(field)}" rows="${rows}"${describedBy ? ` aria-describedby="${this._escapeHtml(describedBy)}"` : ''}>${this._escapeHtml(currentVal)}</textarea>`;
             } else {
-                html += `<label class="form-label small fw-semibold mb-1" for="${this._escapeHtml(inputId)}">${this._escapeHtml(label)}</label>`;
+                html += `<label class="form-label small fw-semibold mb-1 d-flex align-items-center flex-wrap gap-1" for="${this._escapeHtml(inputId)}"><span>${this._escapeHtml(label)}</span>${xmlOnlyBadgeHtml}</label>`;
                 if (isMultilingual) {
                     html += `<div class="input-group input-group-sm">`;
                     html += `<input type="text" class="form-control form-control-sm fm-ml-input" id="${this._escapeHtml(inputId)}" name="${this._escapeHtml(field)}" value="${this._escapeHtml(currentVal)}"${describedBy ? ` aria-describedby="${this._escapeHtml(describedBy)}"` : ''}>`;

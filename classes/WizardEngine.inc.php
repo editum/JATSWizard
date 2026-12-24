@@ -865,6 +865,8 @@ class WizardEngine
             'frontMetaKeywordsHint',
             'frontMetaFieldLanguage',
             'frontMetaCoverPreview',
+            'fmXmlOnlyBadge',
+            'fmXmlOnlyTooltip',
         ];
         $wizardI18n = [];
         foreach ($wizardI18nKeys as $i18nKey) {

@@ -553,3 +553,12 @@ msgstr "Idioma del campo"
 
 msgid "plugins.generic.jatsWizard.wizard.frontMetaCoverPreview"
 msgstr "Portada del número"
+
+msgid "plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"
+msgstr "Solo este artículo (XML)"
+
+msgid "plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"
+msgstr "Personalización exclusiva para el XML-JATS de este artículo: no se sincroniza con OJS."
+
+msgid "plugins.generic.jatsWizard.wizard.fmXmlOnlySectionNote"
+msgstr "Los cambios en esta sección se aplican únicamente al XML-JATS de este artículo y no se sincronizan con OJS."

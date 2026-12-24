@@ -553,3 +553,12 @@ msgstr "Field language"
 
 msgid "plugins.generic.jatsWizard.wizard.frontMetaCoverPreview"
 msgstr "Issue cover"
+
+msgid "plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"
+msgstr "This article only (XML)"
+
+msgid "plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"
+msgstr "Custom override for this article's JATS XML only: will not be synced to OJS."
+
+msgid "plugins.generic.jatsWizard.wizard.fmXmlOnlySectionNote"
+msgstr "Changes in this section apply only to this article's JATS XML and are not synced back to OJS."

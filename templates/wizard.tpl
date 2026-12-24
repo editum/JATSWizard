@@ -112,8 +112,9 @@
                         <div class="row g-3">
                             {if $supportedLocales|@count > 0}
                             <div class="col-md-4">
-                                <label class="form-label small fw-semibold mb-1" for="article-locale-select">
-                                    <i class="fa-solid fa-language me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.articleLocale"}
+                                <label class="form-label small fw-semibold mb-1 d-flex align-items-center flex-wrap gap-1" for="article-locale-select">
+                                    <span><i class="fa-solid fa-language me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.articleLocale"}</span>
+                                    <span class="fm-xml-only-badge" title="{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> {translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"}</span>
                                 </label>
                                 <select class="form-select form-select-sm" id="article-locale-select" name="articleLocale">
                                     {foreach from=$supportedLocales key=locCode item=locName}
@@ -123,8 +124,9 @@
                             </div>
                             {/if}
                             <div class="col-md-4">
-                                <label class="form-label small fw-semibold mb-1" for="fm-articleType">
-                                    {translate key="plugins.generic.jatsWizard.wizard.fmArticleType"}
+                                <label class="form-label small fw-semibold mb-1 d-flex align-items-center flex-wrap gap-1" for="fm-articleType">
+                                    <span>{translate key="plugins.generic.jatsWizard.wizard.fmArticleType"}</span>
+                                    <span class="fm-xml-only-badge" title="{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> {translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"}</span>
                                 </label>
                                 <select class="form-select form-select-sm fm-scalar-input" id="fm-articleType" name="articleType" data-fm-scalar="articleType">
                                     <option value="research-article">research-article</option>
@@ -146,7 +148,7 @@
                                 <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-doi" name="doi" data-fm-scalar="doi" placeholder="10.xxxx/..." autocorrect="off" autocapitalize="none" spellcheck="false">
                             </div>
                             <div class="col-12">
-                                <div class="fm-ml-field" data-fm-ml="subject" data-fm-type="text" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmSubject"}"></div>
+                                <div class="fm-ml-field" data-fm-ml="subject" data-fm-type="text" data-fm-xml-only="1" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmSubject"}"></div>
                             </div>
                         </div>
                     </fieldset>
@@ -185,20 +187,23 @@
                                 <input type="date" class="form-control form-control-sm fm-scalar-input" id="fm-datePublished" name="datePublished" data-fm-scalar="datePublished">
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label small fw-semibold mb-1" for="fm-issueYear">
-                                    {translate key="plugins.generic.jatsWizard.wizard.fmIssueYear"}
+                                <label class="form-label small fw-semibold mb-1 d-flex align-items-center flex-wrap gap-1" for="fm-issueYear">
+                                    <span>{translate key="plugins.generic.jatsWizard.wizard.fmIssueYear"}</span>
+                                    <span class="fm-xml-only-badge" title="{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> {translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"}</span>
                                 </label>
                                 <input type="text" inputmode="numeric" class="form-control form-control-sm fm-scalar-input" id="fm-issueYear" name="issueYear" data-fm-scalar="issueYear" placeholder="2026" autocorrect="off" spellcheck="false">
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label small fw-semibold mb-1" for="fm-volume">
-                                    {translate key="plugins.generic.jatsWizard.wizard.fmVolume"}
+                                <label class="form-label small fw-semibold mb-1 d-flex align-items-center flex-wrap gap-1" for="fm-volume">
+                                    <span>{translate key="plugins.generic.jatsWizard.wizard.fmVolume"}</span>
+                                    <span class="fm-xml-only-badge" title="{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> {translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"}</span>
                                 </label>
                                 <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-volume" name="volume" data-fm-scalar="volume">
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label small fw-semibold mb-1" for="fm-issue">
-                                    {translate key="plugins.generic.jatsWizard.wizard.fmIssue"}
+                                <label class="form-label small fw-semibold mb-1 d-flex align-items-center flex-wrap gap-1" for="fm-issue">
+                                    <span>{translate key="plugins.generic.jatsWizard.wizard.fmIssue"}</span>
+                                    <span class="fm-xml-only-badge" title="{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> {translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"}</span>
                                 </label>
                                 <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-issue" name="issue" data-fm-scalar="issue">
                             </div>
@@ -221,14 +226,16 @@
                                 <input type="text" class="form-control form-control-sm fm-scalar-input" id="fm-lpage" name="lpage" data-fm-scalar="lpage">
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label small fw-semibold mb-1" for="fm-pageCount">
-                                    {translate key="plugins.generic.jatsWizard.wizard.fmPageCount"}
+                                <label class="form-label small fw-semibold mb-1 d-flex align-items-center flex-wrap gap-1" for="fm-pageCount">
+                                    <span>{translate key="plugins.generic.jatsWizard.wizard.fmPageCount"}</span>
+                                    <span class="fm-xml-only-badge" title="{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> {translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"}</span>
                                 </label>
                                 <input type="text" inputmode="numeric" class="form-control form-control-sm fm-scalar-input" id="fm-pageCount" name="pageCount" data-fm-scalar="pageCount">
                             </div>
                             <div class="col-12">
-                                <label class="form-label small fw-semibold mb-1" for="fm-issueCoverUrl">
-                                    {translate key="plugins.generic.jatsWizard.wizard.fmIssueCoverUrl"}
+                                <label class="form-label small fw-semibold mb-1 d-flex align-items-center flex-wrap gap-1" for="fm-issueCoverUrl">
+                                    <span>{translate key="plugins.generic.jatsWizard.wizard.fmIssueCoverUrl"}</span>
+                                    <span class="fm-xml-only-badge" title="{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> {translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"}</span>
                                 </label>
                                 <div class="d-flex align-items-center gap-2">
                                     <input type="url" class="form-control form-control-sm fm-scalar-input" id="fm-issueCoverUrl" name="issueCoverUrl" data-fm-scalar="issueCoverUrl" placeholder="https://..." autocorrect="off" autocapitalize="none" spellcheck="false">
@@ -240,9 +247,11 @@
 
                     <!-- Sección 4: Historial editorial -->
                     <fieldset class="fm-section">
-                        <legend class="fm-section-legend">
-                            <i class="fa-solid fa-clock-rotate-left me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.fmSectionHistory"}
+                        <legend class="fm-section-legend d-flex align-items-center justify-content-between flex-wrap gap-2">
+                            <span><i class="fa-solid fa-clock-rotate-left me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.fmSectionHistory"}</span>
+                            <span class="fm-xml-only-badge" title="{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> {translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"}</span>
                         </legend>
+                        <p class="fm-xml-only-note">{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlySectionNote"}</p>
                         <div class="row g-3">
                             <div class="col-md-4">
                                 <label class="form-label small fw-semibold mb-1" for="fm-dateReceived">
@@ -278,16 +287,18 @@
                                 <input type="url" class="form-control form-control-sm fm-scalar-input" id="fm-licenseUrl" name="licenseUrl" data-fm-scalar="licenseUrl" placeholder="https://creativecommons.org/licenses/by/4.0/" autocorrect="off" autocapitalize="none" spellcheck="false">
                             </div>
                             <div class="col-12">
-                                <div class="fm-ml-field" data-fm-ml="licenseText" data-fm-type="textarea" data-fm-rows="2" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmLicenseText"}"></div>
+                                <div class="fm-ml-field" data-fm-ml="licenseText" data-fm-type="textarea" data-fm-rows="2" data-fm-xml-only="1" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmLicenseText"}"></div>
                             </div>
                         </div>
                     </fieldset>
 
                     <!-- Sección 6: Datos de la revista -->
                     <fieldset class="fm-section">
-                        <legend class="fm-section-legend">
-                            <i class="fa-solid fa-building-columns me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.fmSectionJournal"}
+                        <legend class="fm-section-legend d-flex align-items-center justify-content-between flex-wrap gap-2">
+                            <span><i class="fa-solid fa-building-columns me-1"></i>{translate key="plugins.generic.jatsWizard.wizard.fmSectionJournal"}</span>
+                            <span class="fm-xml-only-badge" title="{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyTooltip"}"><i class="fa-solid fa-file-code" aria-hidden="true"></i> {translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlyBadge"}</span>
                         </legend>
+                        <p class="fm-xml-only-note">{translate key="plugins.generic.jatsWizard.wizard.fmXmlOnlySectionNote"}</p>
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <div class="fm-ml-field" data-fm-ml="journalTitle" data-fm-type="text" data-fm-label="{translate key="plugins.generic.jatsWizard.wizard.fmJournalTitle"}"></div>
