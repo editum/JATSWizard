@@ -26,6 +26,10 @@ class WizardHandler extends Handler
             [ROLE_ID_MANAGER, ROLE_ID_SUB_EDITOR, ROLE_ID_ASSISTANT, ROLE_ID_AUTHOR],
             ['wizard', 'engine', 'unpackxml', 'createGalleyForm', 'createGalley']
         );
+        $this->addRoleAssignment(
+            [ROLE_ID_MANAGER, ROLE_ID_SUB_EDITOR, ROLE_ID_ASSISTANT],
+            ['directXmlEditor', 'directXmlEditorData', 'directXmlEditorSave', 'directXmlEditorImg']
+        );
     }
 
     /**
@@ -578,20 +582,50 @@ class WizardHandler extends Handler
         $filePath = $fileManager->getBasePath() . '/' . $submissionFile->getData('path');
         // Unzip the file to $basedir
 
-        $basedir = sys_get_temp_dir() . '/' . $submissionFileId;
+        $basedir = sys_get_temp_dir() . '/jatswiz_unpack_' . (int) $submissionFileId . '_' . uniqid();
         if (!is_dir($basedir)) {
             mkdir($basedir, 0777, true);
         }
         $zip = new ZipArchive();
         if ($zip->open($filePath) === true) {
-            $zip->extractTo($basedir);
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $entryName = $zip->getNameIndex($i);
+                if ($entryName === false || strpos($entryName, "\0") !== false) {
+                    continue;
+                }
+                $norm = str_replace('\\', '/', $entryName);
+                if ($norm === '' || $norm[0] === '/' || preg_match('/^[A-Za-z]:/', $norm)) {
+                    continue;
+                }
+                $parts = explode('/', $norm);
+                if (in_array('..', $parts, true)) {
+                    continue;
+                }
+                $destPath = $basedir . '/' . ltrim($norm, './');
+                if (substr($norm, -1) === '/') {
+                    if (!is_dir($destPath)) {
+                        mkdir($destPath, 0777, true);
+                    }
+                    continue;
+                }
+                $parentDir = dirname($destPath);
+                if (!is_dir($parentDir)) {
+                    mkdir($parentDir, 0777, true);
+                }
+                $contents = $zip->getFromIndex($i);
+                if ($contents !== false) {
+                    file_put_contents($destPath, $contents);
+                }
+            }
             $zip->close();
         } else {
+            $this->_deleteDirectory($basedir);
             throw new Exception("ERROR: no se pudo abrir el archivo ZIP.");
         }
         //Rename $basedir/article.xml to $submissionFileId.xml
         $articleXmlPath = $basedir . '/article.' . $extension;
         if (!file_exists($articleXmlPath)) {
+            $this->_deleteDirectory($basedir);
             throw new Exception("ERROR: no se encontró el fichero article." . $extension);
         }
 
@@ -635,7 +669,27 @@ class WizardHandler extends Handler
         }
 
         rename($articleXmlPath, $basedir . '/' . $submissionFileId . '.' . $extension);
-        return $this->_import_dir(sys_get_temp_dir() . '/' . $request->getUserVar('submissionFileId'), $request, $extension);
+        try {
+            return $this->_import_dir($basedir, $request, $extension);
+        } finally {
+            $this->_deleteDirectory($basedir);
+        }
+    }
+
+    private function _deleteDirectory(string $dirPath): void
+    {
+        if (!is_dir($dirPath)) {
+            return;
+        }
+        foreach (array_diff(scandir($dirPath), ['.', '..']) as $item) {
+            $full = $dirPath . DIRECTORY_SEPARATOR . $item;
+            if (is_dir($full)) {
+                $this->_deleteDirectory($full);
+            } else {
+                @unlink($full);
+            }
+        }
+        @rmdir($dirPath);
     }
 
 
@@ -838,17 +892,24 @@ class WizardHandler extends Handler
 
         unlink($tmpfname);
 
-        $extensiones = ['xml', 'png', 'jpeg', 'jpg', 'gif'];
-
-        // Iterador recursivo para recorrer todos los ficheros
+        // Attach dependent images (skipping internal src/ and pubs/ directories)
         $iterador = new RecursiveIteratorIterator(
             new RecursiveDirectoryIterator($basedir . '/', RecursiveDirectoryIterator::SKIP_DOTS)
         );
-        $extensiones = ['png', 'jpeg', 'jpg', 'gif'];
+        $imageExtensions = ['png', 'jpeg', 'jpg', 'gif', 'svg', 'webp', 'tif', 'tiff'];
+        $basePrefix = rtrim(str_replace('\\', '/', $basedir), '/') . '/';
         foreach ($iterador as $archivo) {
             if ($archivo->isFile()) {
-                $extension = strtolower(pathinfo($archivo->getFilename(), PATHINFO_EXTENSION));
-                if (in_array($extension, $extensiones)) {
+                $relPath = str_replace('\\', '/', $archivo->getPathname());
+                if (strpos($relPath, $basePrefix) === 0) {
+                    $relPath = substr($relPath, strlen($basePrefix));
+                }
+                $relLower = strtolower($relPath);
+                if (strpos($relLower, 'src/') === 0 || strpos($relLower, 'pubs/') === 0) {
+                    continue;
+                }
+                $ext = strtolower(pathinfo($archivo->getFilename(), PATHINFO_EXTENSION));
+                if (in_array($ext, $imageExtensions, true)) {
                     $archive_path = $archivo->getPathname();
                     $archive_name = $archivo->getFilename();
                     $this->_attachSupplementaryFile($request, $submission, $submissionFileDao, $newSubmissionFile, $fileManager, $archive_name, $archive_path);
@@ -856,21 +917,65 @@ class WizardHandler extends Handler
             }
         }
 
+        // Carry publisher.json layout preferences along as a dependent file of the exported XML
+        $publisherConfigPath = null;
+        if (is_file($basedir . '/publisher.json')) {
+            $publisherConfigPath = $basedir . '/publisher.json';
+        } elseif (is_file($basedir . '/src/publisher.json')) {
+            $publisherConfigPath = $basedir . '/src/publisher.json';
+        }
+        if ($publisherConfigPath !== null) {
+            $this->_attachSupplementaryFile(
+                $request,
+                $submission,
+                $submissionFileDao,
+                $newSubmissionFile,
+                $fileManager,
+                'publisher.json',
+                $publisherConfigPath,
+                'application/json'
+            );
+        }
+
         $request->redirect(null, 'workflow', 'access', $submissionId);
     }
 
-    private function _attachSupplementaryFile(Request $request, Submission $submission, SubmissionFileDAO $submissionFileDao, SubmissionFile $newSubmissionFile, PrivateFileManager $fileManager, string $originalName, string $filepath)
+    private function _attachSupplementaryFile(Request $request, Submission $submission, SubmissionFileDAO $submissionFileDao, SubmissionFile $newSubmissionFile, PrivateFileManager $fileManager, string $originalName, string $filepath, ?string $forcedMimeType = null)
     {
-        $mimeType = mime_content_type($filepath);
+        $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        if ($forcedMimeType !== null) {
+            $mimeType = $forcedMimeType;
+        } elseif ($ext === 'json') {
+            $mimeType = 'application/json';
+        } elseif ($ext === 'svg') {
+            $mimeType = 'image/svg+xml';
+        } else {
+            $mimeType = mime_content_type($filepath) ?: 'application/octet-stream';
+        }
 
-        // Determine genre
+        // Determine dependent genre: IMAGE for images, OTHER for JSON/data, fallback to first dependent genre
         $genreDao = DAORegistry::getDAO('GenreDAO');
         $genres = $genreDao->getByDependenceAndContextId(true, $request->getContext()->getId());
         $supplGenreId = null;
+        $fallbackGenreId = null;
+        $isImage = (strpos($mimeType, 'image/') === 0);
+        $isJson = (strpos($mimeType, 'json') !== false);
         while ($genre = $genres->next()) {
-            if (($mimeType == "image/png" || $mimeType == "image/jpeg") && $genre->getKey() == "IMAGE") {
-                $supplGenreId = $genre->getId();
+            if ($fallbackGenreId === null) {
+                $fallbackGenreId = $genre->getId();
             }
+            $key = strtoupper((string) $genre->getKey());
+            if ($isImage && $key === 'IMAGE') {
+                $supplGenreId = $genre->getId();
+                break;
+            }
+            if ($isJson && $key === 'OTHER') {
+                $supplGenreId = $genre->getId();
+                break;
+            }
+        }
+        if (!$supplGenreId) {
+            $supplGenreId = $fallbackGenreId;
         }
 
         if (!$supplGenreId) {
@@ -878,9 +983,10 @@ class WizardHandler extends Handler
         }
 
         $submissionDir = Services::get('submissionFile')->getSubmissionDir($submission->getData('contextId'), $submission->getId());
+        $fileExt = $fileManager->parseFileExtension($originalName) ?: $ext;
         $newFileId = Services::get('file')->add(
             $filepath,
-            $submissionDir . '/' . uniqid() . '.' . $fileManager->parseFileExtension($originalName)
+            $submissionDir . '/' . uniqid() . '.' . $fileExt
         );
 
         // Set file
@@ -890,13 +996,327 @@ class WizardHandler extends Handler
             'assocId' => $newSubmissionFile->getId(),
             'assocType' => ASSOC_TYPE_SUBMISSION_FILE,
             'fileStage' => SUBMISSION_FILE_DEPENDENT,
+            'uploaderUserId' => $request->getUser()->getId(),
+            'mimetype' => $mimeType,
+            'locale' => $newSubmissionFile->getData('locale') ?: 'en_US',
             'submissionId' => $submission->getId(),
             'genreId' => $supplGenreId,
-            'name' => array_fill_keys(array_keys($newSubmissionFile->getData('name')), basename($originalName))
+            'name' => array_fill_keys(array_keys((array) $newSubmissionFile->getData('name')), basename($originalName))
         ]);
 
         Services::get('submissionFile')->add($newSupplementaryFile, $request);
-        unlink($filepath);
+        @unlink($filepath);
+    }
+
+    /* ===============================
+     *  EDICIÓN DIRECTA DE XML EXPORTADO
+     * =============================== */
+
+    /**
+     * Validate that the requested submissionFile belongs to the authorized submission and is XML.
+     *
+     * @return SubmissionFile
+     * @throws Exception
+     */
+    private function _requireDirectXmlFile()
+    {
+        if (!$this->submission || !$this->submissionFile) {
+            throw new Exception('Missing submission or XML file.');
+        }
+        if ((int) $this->submissionFile->getData('submissionId') !== (int) $this->submission->getId()) {
+            throw new Exception('Submission file does not belong to this submission.');
+        }
+        $mime = strtolower((string) $this->submissionFile->getData('mimetype'));
+        $name = (string) $this->submissionFile->getLocalizedData('name');
+        $isXml = in_array($mime, ['text/xml', 'application/xml'], true) || strtolower(pathinfo($name, PATHINFO_EXTENSION)) === 'xml';
+        if (!$isXml) {
+            throw new Exception('Selected file is not a JATS XML file.');
+        }
+        return $this->submissionFile;
+    }
+
+    /**
+     * Detect whether a JATS XML string follows SciELO SPS conventions (`specific-use="sps-..."`).
+     *
+     * @param string $xmlContent
+     * @return bool
+     */
+    private function _detectScieloInXml(string $xmlContent): bool
+    {
+        if (preg_match('/<article\b[^>]*\bspecific-use\s*=\s*["\']([^"\']+)["\']/i', $xmlContent, $m)) {
+            $val = strtolower(trim($m[1]));
+            return (strpos($val, 'sps') !== false || strpos($val, 'scielo') !== false);
+        }
+        return false;
+    }
+
+    /**
+     * Launch the visual XML editor directly on an exported `.xml` submission file
+     * (edits are saved directly to the XML file without change history or pipeline reconversion).
+     */
+    public function directXmlEditor($args, $request)
+    {
+        try {
+            $xmlFile = $this->_requireDirectXmlFile();
+            $xmlContent = (string) Services::get('file')->fs->read($xmlFile->getData('path'));
+            $scieloEnabled = $this->_detectScieloInXml($xmlContent);
+
+            $dispatcher = $request->getDispatcher();
+            $commonParams = [
+                'submissionId' => $this->submission->getId(),
+                'submissionFileId' => $xmlFile->getId(),
+                'stageId' => (int) ($request->getUserVar('stageId') ?: WORKFLOW_STAGE_ID_PRODUCTION),
+            ];
+
+            $dataUrl = $dispatcher->url($request, ROUTE_PAGE, null, 'jatsWizard', 'directXmlEditorData', null, $commonParams);
+            $saveUrl = $dispatcher->url($request, ROUTE_PAGE, null, 'jatsWizard', 'directXmlEditorSave', null, $commonParams);
+            $imgUrlBase = $dispatcher->url($request, ROUTE_PAGE, null, 'jatsWizard', 'directXmlEditorImg', null, $commonParams);
+            $imgSep = (strpos($imgUrlBase, '?') === false) ? '?' : '&';
+            $imageBaseUrl = $imgUrlBase . $imgSep . 'img=';
+            $returnUrl = $dispatcher->url($request, ROUTE_PAGE, null, 'workflow', 'access', [$this->submission->getId()]);
+
+            $fileName = basename((string) $xmlFile->getLocalizedData('name'));
+            if ($fileName === '') {
+                $allNames = (array) $xmlFile->getData('name');
+                $fileName = basename((string) reset($allNames));
+            }
+
+            $i18nJson = json_encode(
+                WizardEngine::getXmlEditorI18n(),
+                JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
+            );
+
+            $templateMgr = TemplateManager::getManager($request);
+            $templateMgr->assign([
+                'engineBaseUrl' => '',
+                'assetsUrl' => JATSWIZARD_ASSETS_URL,
+                'scieloEnabled' => $scieloEnabled,
+                'directMode' => true,
+                'directFileName' => $fileName,
+                'dataUrl' => $dataUrl,
+                'saveUrl' => $saveUrl,
+                'imageBaseUrl' => $imageBaseUrl,
+                'csrfToken' => $request->getSession()->getCSRFToken(),
+                'returnUrl' => $returnUrl,
+                'xmlEditorI18nJson' => $i18nJson !== false ? $i18nJson : '{}',
+            ]);
+            $templateMgr->display($this->_plugin->getTemplateResource('xml_editor.tpl'));
+        } catch (Exception $e) {
+            JatsWizardPlugin::log('ERROR', 'directXmlEditor failed', ['error' => $e->getMessage()]);
+            http_response_code(400);
+            echo htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
+        }
+    }
+
+    /**
+     * Return JSON payload for direct XML editing mode.
+     */
+    public function directXmlEditorData($args, $request)
+    {
+        header('Content-Type: application/json; charset=UTF-8');
+        try {
+            $xmlFile = $this->_requireDirectXmlFile();
+            $xmlContent = Services::get('file')->fs->read($xmlFile->getData('path'));
+            if ($xmlContent === false) {
+                throw new Exception('Could not read XML file content.');
+            }
+
+            $dispatcher = $request->getDispatcher();
+            $imgUrlBase = $dispatcher->url($request, ROUTE_PAGE, null, 'jatsWizard', 'directXmlEditorImg', null, [
+                'submissionId' => $this->submission->getId(),
+                'submissionFileId' => $xmlFile->getId(),
+                'stageId' => (int) ($request->getUserVar('stageId') ?: WORKFLOW_STAGE_ID_PRODUCTION),
+            ]);
+            $imgSep = (strpos($imgUrlBase, '?') === false) ? '?' : '&';
+
+            echo json_encode([
+                'xml' => $xmlContent,
+                'xmlPatches' => [],
+                'xmlPatchesSummary' => null,
+                'directMode' => true,
+                'scieloEnabled' => $this->_detectScieloInXml($xmlContent),
+                'imageBaseUrl' => $imgUrlBase . $imgSep . 'img=',
+            ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        } catch (Exception $e) {
+            http_response_code(400);
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Persist edited XML directly onto the OJS SubmissionFile (new revision, no change history).
+     */
+    public function directXmlEditorSave($args, $request)
+    {
+        header('Content-Type: application/json; charset=UTF-8');
+        try {
+            if (!$request->checkCSRF()) {
+                http_response_code(403);
+                echo json_encode(['status' => 'error', 'message' => __('form.csrfInvalid')]);
+                return;
+            }
+
+            $xmlFile = $this->_requireDirectXmlFile();
+            $rawXml = $request->getUserVar('xml');
+            if (!is_string($rawXml) || trim($rawXml) === '') {
+                http_response_code(400);
+                echo json_encode(['status' => 'error', 'message' => 'Empty XML payload.']);
+                return;
+            }
+
+            // Validate well-formed XML without external network entity resolution
+            $prevErrors = libxml_use_internal_errors(true);
+            libxml_clear_errors();
+            $dom = new DOMDocument('1.0', 'UTF-8');
+            $loaded = $dom->loadXML($rawXml, LIBXML_NONET);
+            $libxmlErrors = libxml_get_errors();
+            libxml_clear_errors();
+            libxml_use_internal_errors($prevErrors);
+
+            if (!$loaded || !$dom->documentElement) {
+                $errMsg = !empty($libxmlErrors) ? trim($libxmlErrors[0]->message) : 'Malformed XML document.';
+                http_response_code(400);
+                echo json_encode(['status' => 'error', 'message' => 'XML inválido: ' . $errMsg]);
+                return;
+            }
+
+            if (stripos(ltrim($rawXml), '<?xml') !== 0) {
+                $rawXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" . $rawXml;
+            }
+
+            $tmpPath = tempnam(sys_get_temp_dir(), 'jatswiz_xml_');
+            file_put_contents($tmpPath, $rawXml);
+
+            try {
+                $submissionId = $this->submission->getId();
+                $contextId = $this->submission->getData('contextId');
+                $submissionDir = Services::get('submissionFile')->getSubmissionDir($contextId, $submissionId);
+
+                $newFileId = Services::get('file')->add(
+                    $tmpPath,
+                    $submissionDir . DIRECTORY_SEPARATOR . uniqid() . '.xml'
+                );
+
+                Services::get('submissionFile')->edit(
+                    $xmlFile,
+                    [
+                        'fileId' => $newFileId,
+                        'mimetype' => $xmlFile->getData('mimetype') ?: 'application/xml',
+                        'name' => $xmlFile->getData('name'),
+                    ],
+                    $request
+                );
+            } finally {
+                @unlink($tmpPath);
+            }
+
+            $dispatcher = $request->getDispatcher();
+            $imgUrlBase = $dispatcher->url($request, ROUTE_PAGE, null, 'jatsWizard', 'directXmlEditorImg', null, [
+                'submissionId' => $this->submission->getId(),
+                'submissionFileId' => $xmlFile->getId(),
+                'stageId' => (int) ($request->getUserVar('stageId') ?: WORKFLOW_STAGE_ID_PRODUCTION),
+            ]);
+            $imgSep = (strpos($imgUrlBase, '?') === false) ? '?' : '&';
+
+            echo json_encode([
+                'status' => 'ok',
+                'payload' => [
+                    'xml' => $rawXml,
+                    'xmlPatches' => [],
+                    'xmlPatchesSummary' => null,
+                    'directMode' => true,
+                    'scieloEnabled' => $this->_detectScieloInXml($rawXml),
+                    'imageBaseUrl' => $imgUrlBase . $imgSep . 'img=',
+                ],
+            ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        } catch (Exception $e) {
+            JatsWizardPlugin::log('ERROR', 'directXmlEditorSave failed', ['error' => $e->getMessage()]);
+            http_response_code(500);
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Stream a dependent image attached to the XML file being edited directly.
+     */
+    public function directXmlEditorImg($args, $request)
+    {
+        try {
+            $xmlFile = $this->_requireDirectXmlFile();
+            $rawImg = (string) $request->getUserVar('img');
+            $requestedBase = basename(rawurldecode($rawImg));
+            if ($requestedBase === '' || $requestedBase[0] === '.') {
+                http_response_code(400);
+                exit('Invalid image name');
+            }
+
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                @session_write_close();
+            }
+
+            $dependentFiles = Services::get('submissionFile')->getMany([
+                'assocTypes' => [ASSOC_TYPE_SUBMISSION_FILE],
+                'assocIds' => [$xmlFile->getId()],
+                'submissionIds' => [$this->submission->getId()],
+                'fileStages' => [SUBMISSION_FILE_DEPENDENT],
+                'includeDependentFiles' => true,
+            ]);
+
+            $targetFile = null;
+            foreach ($dependentFiles as $dep) {
+                $candidates = [];
+                $locName = basename((string) $dep->getLocalizedData('name'));
+                if ($locName !== '') {
+                    $candidates[] = $locName;
+                }
+                $allDepNames = $dep->getData('name');
+                if (is_array($allDepNames)) {
+                    foreach ($allDepNames as $n) {
+                        $b = basename((string) $n);
+                        if ($b !== '') {
+                            $candidates[] = $b;
+                        }
+                    }
+                }
+                if (in_array($requestedBase, $candidates, true) || in_array(basename($rawImg), $candidates, true)) {
+                    $targetFile = $dep;
+                    break;
+                }
+            }
+
+            if (!$targetFile) {
+                http_response_code(404);
+                exit('Image not found');
+            }
+
+            $bytes = Services::get('file')->fs->read($targetFile->getData('path'));
+            if ($bytes === false) {
+                http_response_code(404);
+                exit('Image content unavailable');
+            }
+
+            $ext = strtolower(pathinfo($requestedBase, PATHINFO_EXTENSION));
+            $mimeMap = [
+                'png' => 'image/png',
+                'jpg' => 'image/jpeg',
+                'jpeg' => 'image/jpeg',
+                'gif' => 'image/gif',
+                'svg' => 'image/svg+xml',
+                'webp' => 'image/webp',
+                'tif' => 'image/tiff',
+                'tiff' => 'image/tiff',
+            ];
+            $contentType = $mimeMap[$ext] ?? ($targetFile->getData('mimetype') ?: 'application/octet-stream');
+
+            header('Content-Type: ' . $contentType);
+            header('Content-Length: ' . strlen($bytes));
+            header('Cache-Control: private, max-age=300');
+            echo $bytes;
+            exit;
+        } catch (Exception $e) {
+            http_response_code(404);
+            exit('Image not found');
+        }
     }
     /**
      * Create galley form

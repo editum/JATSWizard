@@ -23,6 +23,9 @@ msgstr "JATS Wizard"
 msgid "plugins.generic.jatsWizard.button.jatsExport"
 msgstr "JATS Export"
 
+msgid "plugins.generic.jatsWizard.button.editXml"
+msgstr "Edit XML"
+
 msgid "plugins.generic.jatsWizard.links.createGalley"
 msgstr "Create Galley"
 
@@ -799,6 +802,12 @@ msgstr "Invalid XML tag name."
 
 msgid "plugins.generic.jatsWizard.xmlEditor.saveSuccess"
 msgstr "XML modifications saved and reconverted cleanly by the pipeline."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.savingDirect"
+msgstr "Saving XML file..."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.saveDirectSuccess"
+msgstr "XML file saved successfully."
 
 msgid "plugins.generic.jatsWizard.xmlEditor.saveWithInvalidWarning"
 msgstr "Saved, but some XML modifications were invalidated by the pipeline. Please review the Change history tab."

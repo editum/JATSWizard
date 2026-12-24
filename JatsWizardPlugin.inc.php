@@ -572,7 +572,20 @@ class JatsWizardPlugin extends GenericPlugin
 		$op = $args[1];
 
 
-		if ($page == "jatsWizard" && ($op == 'wizard' || $op == 'finish' || $op == 'unpackxml' || $op == 'engine' || $op == 'saveMark' || $op == 'createGalley' || $op == 'createGalleyForm')) {
+		$allowedOps = [
+			'wizard',
+			'finish',
+			'unpackxml',
+			'engine',
+			'saveMark',
+			'createGalley',
+			'createGalleyForm',
+			'directXmlEditor',
+			'directXmlEditorData',
+			'directXmlEditorSave',
+			'directXmlEditorImg',
+		];
+		if ($page == "jatsWizard" && in_array($op, $allowedOps, true)) {
 			define('HANDLER_CLASS', 'WizardHandler');
 			define('JATS_WIZARD_PLUGIN_NAME', $this->getName());
 			$args[2] = $this->getPluginPath() . '/' . 'WizardHandler.inc.php';
@@ -722,14 +735,41 @@ class JatsWizardPlugin extends GenericPlugin
 					);
 
 					$row->addAction($wizardAction);
-				} else if (strtolower($fileExtension) == 'text/xml') {
+				} else if (in_array(strtolower($fileExtension), ['text/xml', 'application/xml'], true)) {
 					$fileStage = SUBMISSION_FILE_PRODUCTION_READY;
 					import('lib.pkp.classes.linkAction.request.OpenWindowAction');
-					//$this->_editWithTextureAction($row, $dispatcher, $request, $submissionFile, $stageId);
+					if ($accessAllowed) {
+						$this->_editXmlAction($row, $dispatcher, $request, $submissionFile, $stageId);
+					}
 					$this->_createGalleyAction($row, $dispatcher, $request, $submissionFile, $stageId, $fileStage);
 				}
 			}
 		}
+	}
+
+	private function _editXmlAction($row, Dispatcher $dispatcher, PKPRequest $request, $submissionFile, int $stageId): void
+	{
+		$actionArgs = array(
+			'submissionId' => $submissionFile->getData('submissionId'),
+			'submissionFileId' => $submissionFile->getData('id'),
+			'stageId' => $stageId ?: WORKFLOW_STAGE_ID_PRODUCTION,
+		);
+		$row->addAction(new LinkAction(
+			'directXmlEditor',
+			new OpenWindowAction(
+				$dispatcher->url(
+					$request,
+					ROUTE_PAGE,
+					null,
+					'jatsWizard',
+					'directXmlEditor',
+					null,
+					$actionArgs
+				)
+			),
+			__('plugins.generic.jatsWizard.button.editXml'),
+			null
+		));
 	}
 	private function _createGalleyAction($row, Dispatcher $dispatcher, PKPRequest $request, $submissionFile, int $stageId, int $fileStage): void
 	{

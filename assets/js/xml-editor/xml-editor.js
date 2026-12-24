@@ -19,12 +19,18 @@
 
     class JatsXmlEditor {
         constructor(config) {
-            this.engineBaseUrl = config.engineBaseUrl;
+            this.engineBaseUrl = config.engineBaseUrl || '';
+            this.directMode = !!config.directMode;
+            this.dataUrl = config.dataUrl || (this.engineBaseUrl ? (this.engineBaseUrl + '&op=xml_editor_data') : '');
+            this.saveUrl = config.saveUrl || (this.engineBaseUrl ? (this.engineBaseUrl + '&op=save_xml_patches') : '');
+            this.csrfToken = config.csrfToken || '';
+            this.returnUrl = config.returnUrl || '';
             this.scieloEnabled = !!config.scieloEnabled;
             this.i18n = config.i18n || {};
-            this.imageBaseUrl = this.engineBaseUrl + '&op=img&img=';
+            this.imageBaseUrl = config.imageBaseUrl || (this.engineBaseUrl ? (this.engineBaseUrl + '&op=img&img=') : '');
 
             this.xmlDoc = null;
+            this._originalXmlProlog = '';
             this.patches = [];
             this.activeTab = 'body';
             this.dirty = false;
@@ -87,7 +93,10 @@
 
             // Topbar actions
             document.getElementById('xe-btn-save').addEventListener('click', () => this.save());
-            document.getElementById('xe-btn-reset').addEventListener('click', () => this.reset());
+            const btnReset = document.getElementById('xe-btn-reset');
+            if (btnReset) {
+                btnReset.addEventListener('click', () => this.reset());
+            }
             document.getElementById('xe-btn-close').addEventListener('click', () => this.requestClose());
             document.getElementById('xe-feedback-close').addEventListener('click', () => this.hideFeedback());
 
@@ -154,7 +163,7 @@
         async init() {
             this.showLoading(this.t('loading', 'Cargando documento XML...'));
             try {
-                const resp = await fetch(this.engineBaseUrl + '&op=xml_editor_data', { credentials: 'same-origin' });
+                const resp = await fetch(this.dataUrl, { credentials: 'same-origin' });
                 if (!resp.ok) {
                     throw new Error('HTTP ' + resp.status);
                 }
@@ -164,7 +173,8 @@
                 // Check URL query param for initial tab (e.g. tab=history)
                 const params = new URLSearchParams(window.location.search);
                 const reqTab = params.get('tab');
-                if (reqTab && ['front', 'body', 'back', 'history'].includes(reqTab)) {
+                const validTabs = this.directMode ? ['front', 'body', 'back'] : ['front', 'body', 'back', 'history'];
+                if (reqTab && validTabs.includes(reqTab)) {
                     this.activeTab = reqTab;
                 }
                 this.switchTab(this.activeTab);
@@ -177,11 +187,16 @@
         }
 
         _loadPayload(payload) {
+            if (typeof payload.directMode === 'boolean') {
+                this.directMode = payload.directMode;
+            }
             this.scieloEnabled = !!payload.scieloEnabled;
             if (payload.imageBaseUrl) {
                 this.imageBaseUrl = payload.imageBaseUrl;
             }
-            this.patches = Array.isArray(payload.xmlPatches) ? payload.xmlPatches.map((p) => Object.assign({}, p)) : [];
+            this.patches = (!this.directMode && Array.isArray(payload.xmlPatches))
+                ? payload.xmlPatches.map((p) => Object.assign({}, p))
+                : [];
 
             this._uidSeq = 1;
             this._nodeToUid = new WeakMap();
@@ -189,8 +204,12 @@
             this._insertedPatchByNode = new WeakMap();
             this._collapsedUids = new Set();
 
+            const rawXml = payload.xml || '<article><front/><body/><back/></article>';
+            const declMatch = rawXml.match(/^\s*(<\?xml[\s\S]*?\?>)/i);
+            this._originalXmlProlog = declMatch ? declMatch[1] : '<?xml version="1.0" encoding="UTF-8"?>';
+
             const parser = new DOMParser();
-            const doc = parser.parseFromString(payload.xml || '<article><front/><body/><back/></article>', 'application/xml');
+            const doc = parser.parseFromString(rawXml, 'application/xml');
             const parseErr = doc.querySelector('parsererror');
             if (parseErr) {
                 throw new Error('XML parse error: ' + parseErr.textContent);
@@ -380,6 +399,7 @@
         }
 
         _updateHistoryBadge() {
+            if (!this.elHistoryCount) return;
             const total = this.patches.length;
             const invalid = this.patches.filter((p) => p.status === 'invalid').length;
             this.elHistoryCount.textContent = invalid > 0 ? `${total} (${invalid} ⚠)` : String(total);
@@ -637,6 +657,10 @@
             if (this._canonicalizeInnerXml(oldInnerXml) === this._canonicalizeInnerXml(newInnerXml)) {
                 return false;
             }
+            if (this.directMode) {
+                this.setDirty(true);
+                return true;
+            }
 
             // If this node was inserted via insert_element, consolidate directly into it
             const insPatch = this._findPersistedInsertPatchForNode(xmlEl);
@@ -693,6 +717,10 @@
             if (this._attrsEqual(oldAttrs, newAttrs)) {
                 return false;
             }
+            if (this.directMode) {
+                this.setDirty(true);
+                return true;
+            }
 
             const insPatch = this._findPersistedInsertPatchForNode(xmlEl);
             if (insPatch) {
@@ -746,6 +774,10 @@
         }
 
         recordInsertElement(parentEl, position, newEl, attrsMap) {
+            if (this.directMode) {
+                this.setDirty(true);
+                return null;
+            }
             const parentXpath = this.computeXPath(parentEl);
             const patch = {
                 id: this._newPatchId(),
@@ -768,6 +800,10 @@
         }
 
         recordDeleteElement(xmlEl) {
+            if (this.directMode) {
+                this.setDirty(true);
+                return;
+            }
             // If newly inserted in this session/catalog, just drop the insert patch
             const insPatch = this._findPersistedInsertPatchForNode(xmlEl);
             if (insPatch) {
@@ -2144,13 +2180,54 @@
             this._commitActiveEdit();
             this._hidePopover();
             this.hideFeedback();
+
+            if (this.directMode) {
+                this.showLoading(this.t('savingDirect', 'Guardando fichero XML...'));
+                try {
+                    const serializer = new XMLSerializer();
+                    let serialized = serializer.serializeToString(this.xmlDoc);
+                    if (!/^\s*<\?xml\b/i.test(serialized)) {
+                        const prolog = this._originalXmlProlog || '<?xml version="1.0" encoding="UTF-8"?>';
+                        serialized = prolog + '\n' + serialized;
+                    }
+
+                    const formData = new URLSearchParams();
+                    formData.set('xml', serialized);
+                    if (this.csrfToken) {
+                        formData.set('csrfToken', this.csrfToken);
+                    }
+
+                    const resp = await fetch(this.saveUrl, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                        body: formData.toString(),
+                    });
+
+                    const data = await resp.json().catch(() => null);
+                    if (!resp.ok || !data || data.status !== 'ok') {
+                        throw new Error((data && (data.message || data.error)) || ('HTTP ' + resp.status));
+                    }
+
+                    this._loadPayload(data.payload);
+                    this.render();
+                    this.showFeedback('success', this.t('saveDirectSuccess', 'Fichero XML guardado correctamente.'));
+                } catch (err) {
+                    console.error('Direct XML save failed:', err);
+                    this.showFeedback('danger', this.t('saveError', 'Error al guardar las modificaciones XML') + ': ' + err.message);
+                } finally {
+                    this.hideLoading();
+                }
+                return;
+            }
+
             this.showLoading(this.t('reconverting', 'Guardando y reconvirtiendo en el pipeline...'));
 
             try {
                 const formData = new URLSearchParams();
                 formData.set('xmlPatches', JSON.stringify(this.patches));
 
-                const resp = await fetch(this.engineBaseUrl + '&op=save_xml_patches', {
+                const resp = await fetch(this.saveUrl, {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
@@ -2235,6 +2312,9 @@
                 window.parent.postMessage({ type: 'jatsXmlEditorClose' }, window.location.origin);
             } else {
                 window.close();
+                if (this.returnUrl) {
+                    window.location.href = this.returnUrl;
+                }
             }
         }
 

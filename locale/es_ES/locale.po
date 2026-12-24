@@ -23,6 +23,9 @@ msgstr "Asistente JATS"
 msgid "plugins.generic.jatsWizard.button.jatsExport"
 msgstr "Exportar a JATS"
 
+msgid "plugins.generic.jatsWizard.button.editXml"
+msgstr "Editar XML"
+
 msgid "plugins.generic.jatsWizard.links.createGalley"
 msgstr "Crear galerada"
 
@@ -799,6 +802,12 @@ msgstr "Nombre de etiqueta no válido."
 
 msgid "plugins.generic.jatsWizard.xmlEditor.saveSuccess"
 msgstr "Modificaciones XML guardadas y reconvertidas correctamente por el pipeline."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.savingDirect"
+msgstr "Guardando fichero XML..."
+
+msgid "plugins.generic.jatsWizard.xmlEditor.saveDirectSuccess"
+msgstr "Fichero XML guardado correctamente."
 
 msgid "plugins.generic.jatsWizard.xmlEditor.saveWithInvalidWarning"
 msgstr "Guardado completado, pero hay modificaciones invalidadas por el pipeline. Revise la pestaña Histórico de cambios."

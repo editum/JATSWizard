@@ -958,14 +958,17 @@ class WizardEngine
     }
 
     /**
-     * Renderiza la vista del editor visual WYSIWYG de XML-JATS.
+     * Devuelve el diccionario de traducciones i18n para el editor visual XML-JATS.
+     *
+     * @return array
      */
-    public function xmlEditor()
+    public static function getXmlEditorI18n()
     {
         $i18nKeys = [
             'title',
             'save',
             'saving',
+            'savingDirect',
             'reset',
             'resetConfirm',
             'close',
@@ -1018,6 +1021,7 @@ class WizardEngine
             'historyReasonInvalidXml',
             'historyReasonInvalidTag',
             'saveSuccess',
+            'saveDirectSuccess',
             'saveWithInvalidWarning',
             'saveError',
             'resetSuccess',
@@ -1040,8 +1044,16 @@ class WizardEngine
         foreach ($i18nKeys as $key) {
             $i18n[$key] = __('plugins.generic.jatsWizard.xmlEditor.' . $key);
         }
+        return $i18n;
+    }
+
+    /**
+     * Renderiza la vista del editor visual WYSIWYG de XML-JATS.
+     */
+    public function xmlEditor()
+    {
         $i18nJson = json_encode(
-            $i18n,
+            self::getXmlEditorI18n(),
             JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
         );
 
@@ -1050,6 +1062,13 @@ class WizardEngine
             'engineBaseUrl' => $_SESSION['jatsWizardStates'][$this->wizardToken]['engineBaseUrl'],
             'assetsUrl' => JATSWIZARD_ASSETS_URL,
             'scieloEnabled' => $this->isScieloEnabled(),
+            'directMode' => false,
+            'directFileName' => '',
+            'dataUrl' => '',
+            'saveUrl' => '',
+            'imageBaseUrl' => '',
+            'csrfToken' => '',
+            'returnUrl' => '',
             'xmlEditorI18nJson' => $i18nJson !== false ? $i18nJson : '{}',
         ]);
         $templateMgr->display($this->plugin->getTemplateResource('xml_editor.tpl'));

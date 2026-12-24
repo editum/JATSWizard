@@ -17,6 +17,9 @@
                     <i class="fa-solid fa-code" aria-hidden="true"></i>
                     <span>{translate key="plugins.generic.jatsWizard.xmlEditor.title"}</span>
                 </h1>
+                {if $directMode && $directFileName}
+                <span class="xe-standard-badge" title="{$directFileName|escape}">{$directFileName|escape}</span>
+                {/if}
                 <span class="xe-standard-badge{if $scieloEnabled} is-scielo{/if}" id="xe-standard-badge">
                     {if $scieloEnabled}
                         {translate key="plugins.generic.jatsWizard.xmlEditor.standardScielo"}
@@ -30,9 +33,11 @@
                 </span>
             </div>
             <div class="xe-topbar-actions">
+                {if !$directMode}
                 <button type="button" class="btn btn-sm btn-outline-warning" id="xe-btn-reset">
                     <i class="fa-solid fa-rotate-left me-1" aria-hidden="true"></i>{translate key="plugins.generic.jatsWizard.xmlEditor.reset"}
                 </button>
+                {/if}
                 <button type="button" class="btn btn-sm btn-primary" id="xe-btn-save">
                     <i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i>{translate key="plugins.generic.jatsWizard.xmlEditor.save"}
                 </button>
@@ -56,11 +61,13 @@
                 <i class="fa-solid fa-book-bookmark" aria-hidden="true"></i>
                 {translate key="plugins.generic.jatsWizard.xmlEditor.tabBack"}
             </button>
+            {if !$directMode}
             <button type="button" class="xe-tab-btn" role="tab" data-tab="history" aria-selected="false">
                 <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
                 {translate key="plugins.generic.jatsWizard.xmlEditor.tabHistory"}
                 <span class="xe-tab-count" id="xe-history-count">0</span>
             </button>
+            {/if}
             <div class="xe-tabs-tree-tools" id="xe-tabs-tree-tools">
                 <button type="button" class="xe-tree-tool-btn" id="xe-btn-expand-all" title="{translate key="plugins.generic.jatsWizard.xmlEditor.expandAll"}">
                     <i class="fa-solid fa-caret-down" aria-hidden="true"></i>
@@ -160,7 +167,13 @@
 
     <script>
         window.XML_EDITOR_CONFIG = {
-            engineBaseUrl: '{$engineBaseUrl}'.replace(/&amp;/g, '&'),
+            engineBaseUrl: '{$engineBaseUrl|default:""}'.replace(/&amp;/g, '&'),
+            directMode: {if $directMode}true{else}false{/if},
+            dataUrl: '{$dataUrl|default:""}'.replace(/&amp;/g, '&'),
+            saveUrl: '{$saveUrl|default:""}'.replace(/&amp;/g, '&'),
+            imageBaseUrl: '{$imageBaseUrl|default:""}'.replace(/&amp;/g, '&'),
+            csrfToken: '{$csrfToken|default:""|escape:"javascript"}',
+            returnUrl: '{$returnUrl|default:""}'.replace(/&amp;/g, '&'),
             scieloEnabled: {if $scieloEnabled}true{else}false{/if},
             i18n: {$xmlEditorI18nJson|default:'{}'}
         };
