@@ -3,14 +3,18 @@
    ========================================================================== */
 
 :root {
-    --xe-c0: #2563eb; /* Blue */
+    /* Reserved exclusively for links (<ext-link>, <xref>, <uri>, <email>) */
+    --xe-link-color: #2563eb;
+
+    /* 10-color cyclic depth palette (non-blue) */
+    --xe-c0: #0d9488; /* Teal */
     --xe-c1: #059669; /* Emerald */
     --xe-c2: #d97706; /* Amber */
     --xe-c3: #7c3aed; /* Violet */
     --xe-c4: #db2777; /* Pink */
-    --xe-c5: #0891b2; /* Cyan */
+    --xe-c5: #64748b; /* Slate */
     --xe-c6: #ea580c; /* Orange */
-    --xe-c7: #4f46e5; /* Indigo */
+    --xe-c7: #9333ea; /* Purple */
     --xe-c8: #65a30d; /* Lime */
     --xe-c9: #dc2626; /* Red */
 
@@ -266,6 +270,18 @@ html, body {
 .xe-depth-7 { --xe-accent: var(--xe-c7); }
 .xe-depth-8 { --xe-accent: var(--xe-c8); }
 .xe-depth-9 { --xe-accent: var(--xe-c9); }
+
+/* Unified reserved blue accent for all link elements regardless of depth */
+.xe-node.xe-tag-ext-link,
+.xe-node.xe-tag-xref,
+.xe-node.xe-tag-uri,
+.xe-node.xe-tag-email,
+.xe-inline-box.xe-tag-ext-link,
+.xe-inline-box.xe-tag-xref,
+.xe-inline-box.xe-tag-uri,
+.xe-inline-box.xe-tag-email {
+    --xe-accent: var(--xe-link-color);
+}
 
 /* ==================== XML Element Box ==================== */
 .xe-node {
