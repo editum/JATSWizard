@@ -405,7 +405,7 @@ class WizardHandler extends Handler
                 $this->engine->convert(null, true);
                 return;
             case 'xml':
-                header('Content-Type: application/xml');
+                header('Content-Type: application/xml; charset=UTF-8');
                 echo file_get_contents($this->engine->getXmlPath());
                 return;
             case 'csl':
